@@ -244,13 +244,16 @@ def update_status(order_id):
     status = request.form.get("order_status", "")
     if status not in ORDER_STATUSES:
         abort(400, description="Trạng thái đơn hàng không hợp lệ.")
+    expected = request.form.get("expected_status")
+    if expected not in ORDER_STATUSES:
+        abort(400, description="Vui lòng tải lại danh sách đơn hàng trước khi cập nhật.")
     conn = get_connection()
     transition_error = None
     try:
         cursor = conn.cursor()
         update_order_status(
             cursor, order_id, status, actor_id=g.sales_staff["user_id"],
-            expected_status=request.form.get("expected_status"),
+            expected_status=expected,
         )
         conn.commit()
     except OrderPermissionError:

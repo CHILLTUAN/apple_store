@@ -3,13 +3,11 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from werkzeug.security import generate_password_hash
-
 import app as store_app
 from routes import sales as sales_routes
 
 
-STAFF = (7, "Sales Staff", "SALESTAFF", generate_password_hash("87654321"), 2, True)
+STAFF = (7, "Sales Staff", "SALESTAFF", 2, True)
 
 
 class StaffUiCursor:
@@ -29,7 +27,7 @@ class StaffUiCursor:
         self.description = []
         if "SELECT user_id, full_name, username, role, is_active" in query:
             if params[0] == STAFF[0]:
-                self.row = (STAFF[0], STAFF[1], STAFF[2], STAFF[4], STAFF[5])
+                self.row = STAFF
         elif "AS pending_orders" in query:
             self.description = [
                 (name,)
@@ -206,6 +204,14 @@ class StaffUiTests(unittest.TestCase):
         self.assertIn('<select name="order_status" aria-label="Trạng thái đơn 11">', html)
         # Ensure no nested forms
         self.assertIsNone(re.search(r"<form\b[^>]*>(?:(?!</form>).)*<form\b", html, re.S))
+
+    def test_missing_expected_status_cannot_update_order(self):
+        with patch.object(sales_routes, "update_order_status") as transition:
+            response = self.client.post("/staff/orders/12/status", data={
+                "csrf_token": "staff-ui-token", "order_status": "Đã hủy",
+            })
+        self.assertEqual(response.status_code, 400)
+        transition.assert_not_called()
 
     def test_invoice_renders_order_detail_engraving_notes_and_print_control(self):
         response = self.client.get("/staff/orders/12/invoice")

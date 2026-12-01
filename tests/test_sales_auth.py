@@ -403,6 +403,7 @@ class SalesAuthenticationTests(unittest.TestCase):
                 data={
                     "csrf_token": "sales-test-token",
                     "order_status": "Đã hủy",
+                    "expected_status": "Chờ duyệt",
                 },
             )
         self.assertEqual(cancelled.status_code, 302)
