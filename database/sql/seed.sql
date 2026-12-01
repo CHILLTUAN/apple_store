@@ -1,4 +1,3 @@
-USE APPLESTORE_SCHEMA_TEST
 /*
     Apple Store - Seed Data
     Nạp dữ liệu mẫu cho:
@@ -30,9 +29,6 @@ GO
 -- =========================================
 -- 2. PRODUCTS
 -- =========================================
-SET IDENTITY_INSERT dbo.Products ON;
-
-
 -- =========================================
 -- 2. PRODUCTS
 -- Cấu hình: RAM 32GB, sạc 35W
