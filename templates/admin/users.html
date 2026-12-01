@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
 {% block admin_content %}
-<div class="page-heading"><div><p class="eyebrow">QUẢN LÝ TÀI KHOẢN</p><h1>{{ title }}</h1><p class="page-subtitle">Tạo tài khoản, cập nhật thông tin và phân quyền truy cập.</p></div><a class="button button-dark" href="{{ url_for('admin.new_user') }}">＋ Thêm người dùng</a></div>
+<div class="page-heading"><div><p class="eyebrow">QUẢN LÝ TÀI KHOẢN</p><h1>{{ title }}</h1><p class="page-subtitle">Tạo tài khoản, cập nhật thông tin và phân quyền truy cập. Tài khoản có lịch sử đơn hàng không thể xóa; có thể khóa tài khoản nếu cần.</p></div><a class="button button-dark" href="{{ url_for('admin.new_user') }}">＋ Thêm người dùng</a></div>
 <section class="panel">
   <div class="panel-heading">
     <div><h2>Danh sách tài khoản</h2><p>{{ users|length }} tài khoản</p></div>
@@ -13,21 +13,22 @@
         <option value="3" {% if role_filter == "3" %}selected{% endif %}>Khách hàng</option>
       </select>
       <button class="button button-light" type="submit">Lọc</button>
+      {% if search or role_filter != "all" %}<a class="button button-light" href="{{ url_for('admin.users') }}">Đặt lại</a>{% endif %}
     </form>
   </div>
   {% if users %}
-  <div class="table-wrap"><table><thead><tr><th>Người dùng</th><th>Tên đăng nhập</th><th>Liên hệ</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Bảng dữ liệu có thể cuộn ngang"><table><thead><tr><th>Người dùng</th><th>Tên đăng nhập</th><th>Liên hệ</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
   {% for user in users %}
   <tr>
     <td><strong>{{ user.full_name }}</strong><small class="table-subtext">Tạo ngày {{ user.created_at.strftime("%d/%m/%Y") if user.created_at else "—" }}</small></td>
     <td><code>{{ user.username }}</code></td>
     <td>{{ user.email or user.phone or "—" }}</td>
-    <td>{{ {1: "Quản trị viên", 2: "Nhân viên", 3: "Khách hàng"}.get(user.role, "Khác") }}</td>
+    <td><span class="role-pill role-{{ user.role }}">{{ {1: "Quản trị viên", 2: "Nhân viên", 3: "Khách hàng"}.get(user.role, "Khác") }}</span></td>
     <td><span class="status-pill {{ 'status-green' if user.is_active else 'status-muted' }}">{{ "Đang hoạt động" if user.is_active else "Đã khóa" }}</span></td>
     <td>
       <a class="button button-small button-light" href="{{ url_for('admin.edit_user', user_id=user.user_id) }}">Sửa</a>
       <a class="button button-small button-light" href="{{ url_for('admin.set_user_role', user_id=user.user_id) }}">Phân quyền</a>
-      <form class="inline-action" method="post" action="{{ url_for('admin.delete_user', user_id=user.user_id) }}" onsubmit="return confirm('Bạn có chắc muốn xóa người dùng này?');">
+      <form class="inline-action" method="post" action="{{ url_for('admin.delete_user', user_id=user.user_id) }}" onsubmit="return confirm('Xóa tài khoản này? Tài khoản có lịch sử đơn hàng sẽ không thể xóa.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="button button-small button-danger" type="submit">Xóa</button>
       </form>

@@ -1,15 +1,16 @@
 {% extends "admin/base.html" %}
+{% from "admin/_icons.html" import icon %}
 {% block admin_content %}
 <div class="page-heading">
-  <div><p class="eyebrow">APPLE STORE / TỔNG QUAN</p><h1>Chào {{ g.admin_user.full_name }}</h1><p class="page-subtitle">Đây là tình hình hoạt động của cửa hàng hôm nay.</p></div>
+  <div><p class="eyebrow">APPLE STORE / TỔNG QUAN</p><h1>Chào {{ g.admin_user.full_name }}</h1><p class="page-subtitle">Theo dõi doanh số hàng đã giao, tồn kho và tài khoản khách hàng.</p></div>
 </div>
 <section class="stat-grid" aria-label="Chỉ số tổng quan">
-  <article class="stat-card"><div class="stat-card-top"><span>Doanh thu hôm nay</span><span class="stat-icon">₫</span></div><strong>{{ stats.revenue_today|vnd }}</strong><small>Tháng này: {{ stats.revenue_month|vnd }}</small></article>
-  <article class="stat-card"><div class="stat-card-top"><span>Tất cả sản phẩm</span><span class="stat-icon">▣</span></div><strong>{{ product_count }}</strong><small>{{ total_stock }} sản phẩm trong kho</small></article>
-  <article class="stat-card"><div class="stat-card-top"><span>Khách hàng</span><span class="stat-icon">♙</span></div><strong>{{ stats.customers }}</strong><small>Doanh thu năm: {{ stats.revenue_year|vnd }}</small></article>
+  <article class="stat-card"><div class="stat-card-top"><span>Doanh thu hôm nay</span><span class="stat-icon">₫</span></div><strong>{{ stats.revenue_today|vnd }}</strong><small>Đơn đã giao · Tháng này: {{ stats.revenue_month|vnd }}</small></article>
+  <article class="stat-card"><div class="stat-card-top"><span>Tất cả sản phẩm</span><span class="stat-icon">{{ icon("products") }}</span></div><strong>{{ product_count }}</strong><small>{{ total_stock }} sản phẩm trong kho</small></article>
+  <article class="stat-card"><div class="stat-card-top"><span>Khách hàng</span><span class="stat-icon">{{ icon("users") }}</span></div><strong>{{ stats.customers }}</strong><small>Doanh số năm: {{ stats.revenue_year|vnd }}</small></article>
 </section>
 <section class="panel revenue-panel">
-  <div class="panel-heading"><div><h2>Doanh thu 6 tháng gần nhất</h2><p>Không bao gồm đơn hàng đã hủy</p></div><a class="text-link" href="{{ url_for('admin.revenue') }}">Báo cáo chi tiết →</a></div>
+  <div class="panel-heading"><div><h2>Doanh thu 6 tháng gần nhất</h2><p>Chỉ đơn đã giao · tính theo ngày đặt, không phải số tiền đã thu</p></div><a class="text-link" href="{{ url_for('admin.revenue') }}">Báo cáo chi tiết →</a></div>
   {% if monthly_revenue %}
   <div class="revenue-chart" aria-label="Biểu đồ doanh thu 6 tháng gần nhất">
     {% for month in monthly_revenue %}
@@ -19,8 +20,8 @@
   {% else %}<div class="empty-state">Chưa có dữ liệu doanh thu.</div>{% endif %}
 </section>
 <section class="dashboard-bottom">
-  <a class="shortcut-card" href="{{ url_for('admin.products') }}"><span class="shortcut-icon">▣</span><span><strong>Quản lý sản phẩm</strong><small>Thêm, sửa và cập nhật tồn kho</small></span><b>→</b></a>
-  <a class="shortcut-card" href="{{ url_for('admin.users') }}"><span class="shortcut-icon">♧</span><span><strong>Quản lý người dùng</strong><small>Tạo tài khoản và phân quyền</small></span><b>→</b></a>
-  <a class="shortcut-card" href="{{ url_for('admin.revenue') }}"><span class="shortcut-icon">↗</span><span><strong>Báo cáo doanh thu</strong><small>Theo dõi doanh thu theo tháng</small></span><b>→</b></a>
+  <a class="shortcut-card" href="{{ url_for('admin.products') }}"><span class="shortcut-icon">{{ icon("products") }}</span><span><strong>Tổng quan kho hàng</strong><small>Xem danh sách và tồn kho vật lý</small></span><b>→</b></a>
+  <a class="shortcut-card" href="{{ url_for('admin.users') }}"><span class="shortcut-icon">{{ icon("users") }}</span><span><strong>Quản lý người dùng</strong><small>Tạo tài khoản và phân quyền</small></span><b>→</b></a>
+  <a class="shortcut-card" href="{{ url_for('admin.revenue') }}"><span class="shortcut-icon">{{ icon("revenue") }}</span><span><strong>Báo cáo doanh thu</strong><small>Đối chiếu doanh số hàng đã giao</small></span><b>→</b></a>
 </section>
 {% endblock %}
