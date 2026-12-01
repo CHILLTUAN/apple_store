@@ -1,0 +1,9 @@
+{% macro field(name, label, type='text', autocomplete='', required=false, maxlength=none, minlength=none) %}
+<label for="{{ name }}">{{ label }}</label>
+<div class="field-wrap">
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ autocomplete }}"
+    {% if type != 'password' %}value="{{ request.form.get(name, '') }}"{% endif %}
+    {% if required %}required{% endif %} {% if maxlength %}maxlength="{{ maxlength }}"{% endif %} {% if minlength %}minlength="{{ minlength }}"{% endif %}>
+  {% if type == 'password' %}<button type="button" class="password-toggle" aria-controls="{{ name }}" aria-label="Hiện {{ label|lower }}" aria-pressed="false">Hiện</button>{% endif %}
+</div>
+{% endmacro %}

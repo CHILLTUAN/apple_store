@@ -1,239 +1,53 @@
+{% from "storefront.html" import icon, category_links %}
 <!doctype html>
 <html lang="vi">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <title>{% block title %}{{ store_name }}{% endblock %}</title>
-
-    <!--CSS-->
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/base.css') }}"
-    />
-
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/header.css') }}"
-    />
-
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/main.css') }}"
-    />
-
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/footer.css') }}"
-    />
-
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/auth.css') }}"
-    />
-
-    <!--JavaScript-->
-    <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
-  </head>
-
-  <body>
-    <!--HEADER-->
-    <header class="site-header">
-      <nav class="navbar" aria-label="Điều hướng chính">
-        <!-- aria-label: Tên mô tả cho trình đọc màn hình -->
-        <a
-          href="{{ url_for('home') }}"
-          class="brand"
-          aria-label="Apple Store - Trang chủ"
-          ><img
-            src="{{ url_for('static', filename='images/logo/apple.svg') }}"
-            alt=""
-            class="brand-logo"
-        /></a>
-
-        <div class="nav-links">
-          {% for category in categories %}
-          <a href="{{ url_for('category_page', category_slug=category.slug) }}">
-            {{ category.category_name }}
-          </a>
-          {% endfor %}
-        </div>
-
-        <div class="nav-actions">
-          <button
-            type="button"
-            id="search-open"
-            aria-label="Mở tìm kiếm"
-            aria-controls="search-overlay"
-            aria-expanded="false"
-          >
-            <img
-              src="{{ url_for('static', filename='images/icons/search.png') }}"
-              alt=""
-              class="search-icon"
-            />
-          </button>
-          <!--aria-controls: Cho biết button controls element nào-->
-          <!--aria-expanded: Báo trạng thái mở/đóng-->
-
-          <a href="{{ url_for('cart_page') }}" class="shopping-cart"
-            ><img
-              src="{{ url_for('static', filename='images/icons/shopping-cart.png') }}"
-              alt=""
-              class="shopping-cart-icon"
-          /></a>
-
-          <a
-            href="{{ url_for('customer_notifications') }}"
-            class="notification-link"
-            aria-label="{% if session.get('customer_user_id') %}Thông báo{% if unread_notification_count %}, {{ unread_notification_count }} thông báo chưa đọc{% endif %}{% else %}Đăng nhập để xem thông báo{% endif %}"
-            title="{% if session.get('customer_user_id') %}Thông báo{% else %}Đăng nhập để xem thông báo{% endif %}"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="notification-icon">
-              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-            </svg>
-            {% if unread_notification_count %}
-            <span class="notification-count" aria-hidden="true">
-              {{ unread_notification_count if unread_notification_count < 100 else '99+' }}
-            </span>
-            {% endif %}
-          </a>
-
-          <button
-            type="button"
-            id="menu-open"
-            aria-label="menu điều hướng"
-            aria-controls="menu-overlay"
-            aria-expanded="false"
-          >
-            <img
-              src="{{ url_for('static', filename='images/icons/menu.png') }}"
-              alt=""
-              class="menu-open-icon"
-            />
-          </button>
-
-          <a
-            href="{{ url_for('customer_account') if session.get('customer_user_id') else url_for('login') }}"
-            class="login-link"
-            aria-label="{{ 'Tài khoản của tôi' if session.get('customer_user_id') else 'Đăng nhập hoặc vào trang quản trị' }}"
-            title="{{ 'Tài khoản của tôi' if session.get('customer_user_id') else 'Đăng nhập / Quản trị' }}"
-            ><img
-              src="{{ url_for('static', filename='images/icons/person.png') }}"
-              alt=""
-              class="user-icon"
-          /></a>
-        </div>
-      </nav>
-    </header>
-
-    <!--==================================================-->
-
-    <!--SEARCH OVERLAY-->
-    <div id="search-overlay" class="search-overlay" hidden>
-      <!--hidden: Ẩn phần tử cho đến khi JavaScript bỏ thuộc tính này -->
-      <form action="{{ url_for('search_products') }}" class="search-form" role="search">
-        <!--role="search": Báo đây là khu vực tìm kiếm -->
-        <label for="search-input"
-          ><img
-            src="{{ url_for('static', filename='images/icons/search_white.png') }}"
-            alt=""
-            class="search-input-icon"
-        /></label>
-
-        <input
-          type="search"
-          id="search-input"
-          name="q"
-          placeholder="Tìm kiếm"
-          value="{{ request.args.get('q', '') }}"
-          required
-        />
-
-        <button type="submit" id="search-confirm" hidden>Tìm</button>
-
-        <button type="button" id="search-close">
-          <img
-            src="{{ url_for('static', filename='images/icons/cross.png') }}"
-            alt=""
-            class="search-close-icon"
-          />
-        </button>
-      </form>
-    </div>
-
-    <!--MENU OVERLAY-->
-    <div id="menu-overlay" class="menu-overlay" hidden>
-      {% for category in categories %}
-      <a href="{{ url_for('category_page', category_slug=category.slug) }}">
-        {{ category.category_name }}
-      </a>
-      {% endfor %}
-
-      <button type="button" id="menu-close">
-        <img
-          src="{{ url_for('static', filename='images/icons/exit.png') }}"
-          alt=""
-          class="menu-close-icon"
-        />
-      </button>
-    </div>
-
-    <!--==================================================-->
-
-    <!--MAIN-->
-    <main class="main-content">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-      <div class="flash-messages" role="status" aria-live="polite">
-        {% for category, message in messages %}
-        <p class="flash-message flash-{{ category }}">
-          {{ message }}
-          {% if category == "login_required" and request.endpoint != "login" %}
-          <a
-            class="flash-action"
-            href="{{ url_for('login', next=session.get('login_next')) }}"
-          >Đăng nhập</a>
-          {% endif %}
-        </p>
-        {% endfor %}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ store_name }}{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='images/logo/apple_black.svg') }}">
+  {% for sheet in ['base', 'header', 'main', 'auth', 'footer'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ sheet ~ '.css') }}">{% endfor %}
+  <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Đến nội dung chính</a>
+  <header class="site-header">
+    <nav class="navbar wrap" aria-label="Điều hướng chính">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="Apple Store - Trang chủ"><img src="{{ url_for('static', filename='images/logo/apple_black.svg') }}" alt="">Store</a>
+      <div class="nav-links">{% for c in categories %}<a href="{{ url_for('category_page', category_slug=c.slug) }}" {% if request.view_args and request.view_args.get('category_slug') == c.slug %}aria-current="page"{% endif %}>{{ c.category_name }}</a>{% endfor %}</div>
+      <div class="tools">
+        <button data-dialog="search-overlay" aria-expanded="false" aria-controls="search-overlay" aria-label="Mở tìm kiếm">{{ icon('search') }}</button>
+        <a href="{{ url_for('cart_page') }}" aria-label="Giỏ hàng">{{ icon('bag') }}{% if session.cart %}<span class="counter">{{ session.cart.values()|sum }}</span>{% endif %}</a>
+        <a href="{{ url_for('customer_notifications') }}" aria-label="Thông báo{% if unread_notification_count %}, {{ unread_notification_count }} chưa đọc{% endif %}">{{ icon('bell') }}{% if unread_notification_count %}<span class="notification-count">{{ unread_notification_count }}</span>{% endif %}</a>
+        {% set account_url = url_for('admin.dashboard') if session.admin_user_id else url_for('sales.dashboard') if session.sales_staff_id else url_for('customer_account') if session.customer_user_id else url_for('login') %}
+        <a href="{{ account_url }}" aria-label="Tài khoản">{{ icon('person') }}</a>
+        <button class="mobile-menu" data-dialog="menu-overlay" aria-expanded="false" aria-controls="menu-overlay" aria-label="Mở danh mục">{{ icon('menu') }}</button>
       </div>
-      {% endif %}
-      {% endwith %}
-      {% block content %}{% endblock %}
-    </main>
-
-    <!--==================================================-->
-
-    <!--FOOTER-->
-    <footer class="site-footer">
-      <hr class="footer-top-divider" />
-
-      <nav aria-label="Điều hướng cuối trang">
-        <div class="shopping-and-exploration">
-          <p>Mua sắm và tìm hiểu</p>
-
-          {% for category in categories %}
-          <a href="{{ url_for('category_page', category_slug=category.slug) }}">
-            {{ category.category_name }}
-          </a>
-          {% endfor %}
-        </div>
-
-        <div class="account">
-          <p>Tài khoản</p>
-          <a href="{{ url_for('customer_account') }}">Quản Lý Tài Khoản</a>
-          <a href="{{ url_for('customer_orders') }}">Đơn Hàng Của Tôi</a>
-          <a href="{{ url_for('cart_page') }}">Giỏ Hàng</a>
-        </div>
-
-        <div class="apple-store">
-          <p>Apple Store</p>
-          <a href="{{ url_for('customer_orders') }}">Trạng Thái Đơn Hàng</a>
-        </div>
-      </nav>
-
-      <hr class="footer-bottom-divider" />
-    </footer>
-  </body>
+    </nav>
+  </header>
+  <dialog id="search-overlay" aria-labelledby="search-title">
+    <div class="dialog-head"><h2 id="search-title">Tìm kiếm sản phẩm</h2><button data-close aria-label="Đóng">{{ icon('close') }}</button></div>
+    <form class="search-form" action="{{ url_for('search_products') }}" role="search">
+      <input type="search" aria-label="Tên sản phẩm hoặc danh mục" name="q" placeholder="Tên sản phẩm hoặc danh mục" value="{{ request.args.get('q', '') }}" autofocus>
+      <button class="primary">Tìm</button>
+    </form>
+    <nav class="chips" aria-label="Danh mục tìm kiếm">{{ category_links(categories) }}</nav>
+  </dialog>
+  <dialog id="menu-overlay" aria-labelledby="menu-title">
+    <div class="dialog-head"><h2 id="menu-title">Danh mục</h2><button data-close aria-label="Đóng">{{ icon('close') }}</button></div>
+    <nav class="menu-list">{{ category_links(categories) }}</nav>
+  </dialog>
+  <main id="main" class="wrap" tabindex="-1">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p class="flash-message flash-{{ category }}" role="status">{{ message }}
+      {% if category == 'login_required' %}<a class="flash-action" href="{{ url_for('login', next=session.get('login_next')) }}">Đăng nhập</a>{% endif %}
+    </p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer"><div class="wrap footer-grid">
+    <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='images/logo/apple_black.svg') }}" alt="">Apple Store</a>
+    <nav aria-label="Danh mục cuối trang"><h2>Mua sắm</h2>{% for c in categories %}<a href="{{ url_for('category_page', category_slug=c.slug) }}">{{ c.category_name }}</a>{% endfor %}</nav>
+    <nav aria-label="Tài khoản cuối trang"><h2>Tài khoản</h2><a href="{{ account_url }}">Thông tin tài khoản</a><a href="{{ url_for('customer_orders') }}">Đơn hàng của tôi</a><a href="{{ url_for('customer_notifications') }}">Thông báo</a></nav>
+  </div></footer>
+</body>
 </html>

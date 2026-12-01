@@ -1,50 +1,9 @@
-.site-footer {
-  display: flex;
-  flex-direction: column;
-}
-
-.footer-top-divider {
-  width: calc(100% - 48px);
-  border: 1px solid #d2d2d7;
-}
-
-.site-footer nav {
-  margin: 0 24px;
-  /*margin: 0 24px 0 24px;*/
-
-  display: flex;
-
-  flex-wrap: wrap; /*Cho phép cột xuống hàng khi không đủ chỗ*/
-
-  gap: 32px 64px; /*khoảng cách giữa các hàng là 32px, giữa các cột là 64px.*/
-}
-
-.shopping-and-exploration,
-.account,
-.apple-store {
-  display: flex;
-  flex-direction: column;
-
-  gap: 12px;
-}
-
-.shopping-and-exploration p,
-.account p,
-.apple-store p {
-  font-size: 14px;
-  font-weight: 500;
-  color: #000000;
-}
-
-.shopping-and-exploration a,
-.account a,
-.apple-store a {
-  font-size: 13px;
-  color: #000000;
-}
-
-.footer-bottom-divider {
-  width: calc(100% - 48px);
-  height: 0px;
-  border: 1px solid #d2d2d7;
+.site-footer { background: var(--surface-secondary); border-top: 1px solid var(--line); }
+.footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 24px; align-items: start; padding-block: 36px 52px; }
+.footer-grid nav { display: grid; justify-items: start; gap: 6px; }
+.footer-grid h2 { font-size: .95rem; letter-spacing: 0; margin-bottom: 6px; }
+.footer-grid nav a { font-size: .86rem; color: var(--muted); }
+@media (max-width: 600px) {
+  .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer-grid .brand { grid-column: 1 / -1; }
 }

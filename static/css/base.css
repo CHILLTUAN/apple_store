@@ -1,37 +1,74 @@
-* {
-  box-sizing: border-box;
-  /*Kích thước phần tử tính cả padding và border*/
+:root {
+  --surface: #fff;
+  --surface-secondary: #f5f5f7;
+  --ink: #1d1d1f;
+  --secondary: #86868b;
+  --muted: #585b62;
+  --accent: #0071e3;
+  --link: #005dbb;
+  --line: #dedfe4;
+  --radius: 20px;
+  --gap: clamp(16px, 2vw, 28px);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  background: var(--surface);
+  -webkit-text-size-adjust: 100%;
 }
-
-a {
-  color: inherit;
-  /*Kế thừa màu chữ từ phần tử cha*/
-  text-decoration: none;
-  /*Bỏ gạch chân của thẻ <a>*/
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+.wrap { width: min(1240px, calc(100% - 8vw)); margin-inline: auto; }
+#main { min-height: 58vh; padding-block: 24px clamp(48px, 6vw, 88px); }
+h1, h2, h3, p, dl, dd, fieldset { margin: 0; }
+h1, h2, h3 { line-height: 1.12; letter-spacing: -.046em; text-wrap: pretty; }
+h1 { font-size: clamp(36px, 4.4vw, 64px); font-weight: 680; }
+h2 { font-size: clamp(24px, 2.6vw, 38px); font-weight: 660; }
+h3 { font-size: 20px; font-weight: 640; letter-spacing: -.025em; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; display: block; }
+button, input, textarea, select { font: inherit; }
+button, summary { cursor: pointer; }
+button { border: 0; color: inherit; background: none; }
+button:disabled { opacity: .62; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#main:focus:not(:focus-visible) { outline: none; }
+.icon { display: inline-block; width: 22px; height: 22px; flex-shrink: 0; vertical-align: middle; }
+.primary, .buy-product-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 11px 21px;
+  min-height: 44px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: .95rem;
 }
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
+.primary:hover, .buy-product-button:hover { background: #0064c9; text-decoration: none; }
+.primary .icon, .text-link .icon { width: 17px; height: 17px; }
+.text-link, .crumb { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
+.crumb { color: var(--muted); font-size: .86rem; margin-bottom: 12px; }
+.crumb .icon { width: 14px; height: 14px; }
+label { display: block; font-size: .92rem; font-weight: 560; }
+input:not([type=checkbox]):not([type=hidden]), select, textarea {
+  display: block; width: 100%; min-width: 0; border: 1px solid #999da5; background: white;
+  color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 1rem; font-weight: 400;
 }
-
-body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-    sans-serif;
-  /*
-  -apple-system, BlinkMacSystemFont: ưu tiên font hệ thống trên các thiết bị Apple và môi trường hỗ trợ.
-
-  "SF Pro Display", "SF Pro Text": tên font SF Pro nếu máy đã cài và trình duyệt có thể truy cập.
-
-  sans-serif: font dự phòng nếu những font trước không có.
-  */
-  background-color: #ffffff;
-  margin: 0;
-  min-height: 100vh;
-  /*body ít nhất cao bằng viewport (chiều cao màn hình)*/
-  display: flex;
-  flex-direction: column;
+input::placeholder, textarea::placeholder { color: #676a70; }
+textarea { resize: vertical; min-height: 84px; }
+fieldset { padding: 0; border: 0; min-inline-size: 0; }
+legend { padding: 0; font-weight: 650; }
+.eyebrow { font-size: .84rem; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: #315c83; }
+.muted, small { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips a, .variant-option, .color-option { color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-size: .92rem; }
+.chips a:hover, .variant-option:hover, .color-option:hover { background: var(--surface-secondary); text-decoration: none; }
+.chips [aria-current=page] { color: #fff; background: var(--ink); border-color: var(--ink); }
+.flash-message { padding: 14px 18px; border-radius: 12px; margin: 0 0 16px; background: #edf5ff; }
+.flash-error, .stock-warning { color: #913817; background: #fff1e9; }
+.flash-action { font-weight: 650; text-decoration: underline; }
+.empty, .notification-empty, .customer-orders-empty { background: var(--surface-secondary); text-align: center; border-radius: var(--radius); padding: clamp(30px, 5vw, 64px) 20px; }
+.empty h2 { font-size: 24px; margin: 10px 0 18px; }
+.empty > .icon { width: 36px; height: 36px; color: var(--muted); }
+.page-heading { padding-block: 20px 28px; }
+.skip-link { position: fixed; z-index: 5; top: -80px; left: 12px; background: #fff; padding: 10px; }
+.skip-link:not(:focus) { clip-path: inset(50%); }
+.skip-link:focus { top: 4px; }
+@media (max-width: 640px) {
+  .wrap { width: calc(100% - 32px); }
+  #main { padding-top: 16px; }
 }

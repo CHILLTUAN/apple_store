@@ -90,3 +90,15 @@ if (consultationRequested && consultationMessageField) {
   consultationRequested.addEventListener("change", updateConsultationField);
   updateConsultationField();
 }
+
+const orderForm = document.querySelector(".checkout-form");
+const confirmButton = orderForm.querySelector("button[type=submit]");
+const submitLabel = confirmButton.textContent;
+orderForm.addEventListener("submit", () => {
+  confirmButton.disabled = true;
+  confirmButton.textContent = "Đang gửi đơn…";
+});
+window.addEventListener("pageshow", () => {
+  confirmButton.disabled = false;
+  confirmButton.textContent = submitLabel;
+});

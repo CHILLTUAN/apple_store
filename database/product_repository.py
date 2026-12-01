@@ -5,6 +5,15 @@ from database.utils import rows_to_dicts
 MAX_HOME_PRODUCTS_PER_CATEGORY = 50
 
 
+# Pending orders reserve units until staff commit the physical stock.
+AVAILABLE_STOCK_SQL = """p.stock_quantity - COALESCE((
+    SELECT SUM(CONVERT(bigint, d.quantity)) FROM OrderDetails d
+    JOIN Orders o ON o.order_id = d.order_id
+    WHERE d.product_id = p.product_id AND o.stock_committed = 0
+      AND o.order_status <> N'Đã hủy'
+), 0)"""
+
+
 def get_home_product_limit():
     conn = get_connection()
     try:
@@ -65,7 +74,7 @@ def get_catalog_products(search="", category_id=None, min_price=None, max_price=
         cursor.execute(
             f"""--sql
             SELECT p.product_id, p.product_name, p.color, p.price,
-                p.stock_quantity, p.ram, p.rom, p.charger_power,
+                {AVAILABLE_STOCK_SQL} AS stock_quantity, p.ram, p.rom, p.charger_power,
                 c.category_name, c.slug, img.image_url
             FROM Products AS p
             JOIN Categories AS c ON c.category_id = p.category_id
@@ -93,11 +102,11 @@ def get_home_products(search="", limit=None):
     try:
         cursor = conn.cursor()
         cursor.execute(
-            """--sql
+            f"""--sql
             WITH RankedProducts AS (
                 SELECT c.category_id, c.category_name,
                     p.product_id, p.product_name, p.color, p.price,
-                    p.stock_quantity, p.is_active, p.created_at,
+                    {AVAILABLE_STOCK_SQL} AS stock_quantity, p.is_active, p.created_at,
                     img.image_url,
                     ROW_NUMBER() OVER (
                         PARTITION BY c.category_id

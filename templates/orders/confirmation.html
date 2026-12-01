@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ store_name }} | Đặt hàng thành công{% endblock %}
+{% block title %}{{ store_name }} | {{ "Đặt hàng thành công" if confirmation else "Chi tiết đơn hàng" }}{% endblock %}
 {% block content %}
 <section class="order-confirmation">
-  <div class="order-success-message" role="status" aria-live="polite">
+  {% if confirmation %}<div class="order-success-message" role="status" aria-live="polite">
     <span class="order-success-icon" aria-hidden="true">✓</span>
     <div>
       <h1>Đặt hàng thành công</h1>
@@ -10,6 +10,7 @@
     </div>
   </div>
 
+  {% else %}{% include "account/nav.html" %}<h1>Chi tiết đơn hàng</h1>{% endif %}
   <article class="customer-invoice">
     <header class="customer-invoice-header">
       <div>
@@ -69,12 +70,12 @@
   </article>
 
   <div class="order-followup">
-    <p>Nhân viên sẽ liên hệ để xác nhận đơn hàng và hướng dẫn thanh toán. Chưa có khoản thanh toán trực tuyến nào được thực hiện.</p>
-    <button class="buy-product-button" type="button" onclick="window.print()">In lại hóa đơn</button>
+    {% if confirmation %}<p>Nhân viên sẽ liên hệ để xác nhận đơn hàng và hướng dẫn thanh toán. Chưa có khoản thanh toán trực tuyến nào được thực hiện.</p>{% endif %}
+    <button class="buy-product-button" type="button" onclick="window.print()">In hóa đơn</button>
     <a class="cart-continue-shopping" href="{{ home_url }}">Về trang chủ</a>
   </div>
 </section>
-<script>
+{% if confirmation %}<script>
   (() => {
     let returnedToStore = false;
     const returnToStore = () => {
@@ -86,5 +87,5 @@
     window.addEventListener("afterprint", returnToStore, { once: true });
     window.addEventListener("load", () => window.print(), { once: true });
   })();
-</script>
+</script>{% endif %}
 {% endblock %}

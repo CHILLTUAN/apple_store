@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{{ store_name }} | Giỏ hàng{% endblock %}
+{% from "storefront.html" import icon %}
 {% block content %}
 <section class="cart-page">
-  <h1>Giỏ hàng</h1>
+  <div class="page-heading"><a class="crumb" href="{{ url_for('home') }}">Cửa hàng {{ icon('chevron') }}</a><h1>Giỏ hàng</h1></div>
 
-  {% if items %}
-  <div class="cart-items">
+  {% if items or unavailable %}
+  <div class="bag-layout"><div class="cart-items">
     {% for item in items %}
     <article class="cart-item">
-      {% if item.image_url %}
+
       <img
-        src="{{ url_for('static', filename=item.image_url) }}"
+        src="{{ item.image_url|store_image }}"
         alt="{{ item.product_name }}"
       />
-      {% endif %}
       <div class="cart-item-info">
-        <h2>{{ item.product_name }}</h2>
+        <h2><a href="{{ url_for('product_detail', product_id=item.product_id) }}">{{ item.product_name }}</a></h2>
         {% if item.color %}<p>{{ item.color }}</p>{% endif %}
         {% if item.ram or item.rom %}
         <p>{{ item.ram or "" }}{% if item.ram and item.rom %} · {% endif %}{{ item.rom or "" }}</p>
@@ -45,9 +45,8 @@
             max="{{ item.stock_quantity }}"
             value="{{ item.quantity }}"
             required
-            data-unit-price="{{ item.price }}"
           />
-          <span class="cart-quantity-status" aria-live="polite"></span>
+          <button class="plain-button" type="submit">Cập nhật</button>
           {% else %}
           <span>Số lượng: {{ item.quantity }} · Hết hàng</span>
           {% endif %}
@@ -65,16 +64,29 @@
       </form>
     </article>
     {% endfor %}
+    {% for product_id, quantity in (unavailable or {}).items() %}
+    <article class="cart-item">
+      <img src="{{ none|store_image }}" alt="">
+      <div class="cart-item-info"><h2>Sản phẩm #{{ product_id }}</h2><p>Số lượng: {{ quantity }}</p>
+        <p class="stock-warning">Sản phẩm không còn được bán. Vui lòng xóa để tiếp tục đặt hàng.</p></div>
+      <form method="post" action="{{ url_for('remove_from_cart', product_id=product_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="remove-cart-item">Xóa</button>
+      </form>
+    </article>
+    {% endfor %}
   </div>
 
+  <aside class="bag-summary"><h2>Tóm tắt giỏ hàng</h2>
   <p class="cart-total" data-cart-total="{{ total }}">
-    Tổng cộng: <span>{{ total | vnd }}</span>
+    {{ "Tạm tính" if unavailable else "Tổng cộng" }}: <span>{{ total | vnd }}</span>
   </p>
   {% if can_checkout %}
+  <p class="cart-unsaved" role="status" hidden>Hãy cập nhật số lượng vừa thay đổi trước khi đặt hàng.</p>
   <a class="buy-product-button checkout-link" href="{{ url_for('checkout') }}">Tiến hành đặt hàng</a>
   {% endif %}
+  </aside></div>
   {% else %}
-  <p>Giỏ hàng của bạn đang trống.</p>
+  <div class="empty">{{ icon('bag') }}<h2>Giỏ hàng của bạn đang trống.</h2><a class="primary" href="{{ url_for('search_products') }}">Khám phá sản phẩm</a></div>
   {% endif %}
 
   <a class="cart-continue-shopping" href="{{ url_for('home') }}"

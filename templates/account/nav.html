@@ -1,0 +1,5 @@
+<nav class="chips account-nav" aria-label="Tài khoản khách hàng">
+  {% for endpoint, label in [('customer_account', 'Hồ sơ'), ('customer_orders', 'Đơn hàng'), ('customer_notifications', 'Thông báo')] %}
+  <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint or (request.endpoint == 'edit_customer_account' and endpoint == 'customer_account') or (request.endpoint == 'customer_order_detail' and endpoint == 'customer_orders') %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

@@ -3,9 +3,12 @@ import os
 import re
 import secrets
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import click
+import pyodbc
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from itsdangerous import BadSignature, URLSafeSerializer
@@ -20,7 +23,7 @@ from database.notification_repository import (
     get_unread_notification_count,
     mark_customer_notifications_read,
 )
-from database.product_repository import get_catalog_products, get_home_products
+from database.product_repository import AVAILABLE_STOCK_SQL, get_catalog_products, get_home_products
 from database.utils import rows_to_dicts
 from routes.admin import admin_bp
 from routes.sales import sales_bp
@@ -78,6 +81,16 @@ def format_vnd(price):
 app.jinja_env.filters["vnd"] = format_vnd
 
 
+@app.template_filter("store_image")
+def store_image(path):
+    root = Path(app.static_folder)
+    if path:
+        image = (root / path).resolve()
+        if image.is_relative_to(root) and image.is_file():
+            return url_for("static", filename=image.relative_to(root).as_posix())
+    return url_for("static", filename="images/product-placeholder.svg")
+
+
 def _csrf_token():
     return session.setdefault("csrf_token", secrets.token_urlsafe(32))
 
@@ -106,6 +119,10 @@ def _validate_phone(phone):
     return 7 <= sum(character.isdigit() for character in phone) <= 15
 
 
+def _nvarchar_length(value):
+    return len(value.encode("utf-16-le")) // 2
+
+
 def _validate_email(email):
     if not email:
         return True
@@ -123,7 +140,7 @@ def _form(template_name, **context):
 
 
 def _clear_auth_session():
-    for key in ("csrf_token", "admin_user_id", "sales_staff_id", "customer_user_id", "login_next"):
+    for key in ("checkout_key", "csrf_token", "admin_user_id", "sales_staff_id", "customer_user_id", "login_next"):
         session.pop(key, None)
 
 
@@ -135,11 +152,11 @@ def _customer_required(message):
 
 
 def _customer_id_required(message):
-    customer_id = session.get("customer_user_id")
-    if customer_id is None:
+    customer = _load_customer_profile()
+    if customer is None:
         flash(message, "error")
         return None
-    return customer_id
+    return customer["user_id"]
 
 
 def _flash_redirect(endpoint, message, category="success", **params):
@@ -178,7 +195,7 @@ def protect_authentication_forms():
     if request.endpoint in PROTECTED_FORM_ENDPOINTS:
         _csrf_token()
         if request.method == "POST" and not hmac.compare_digest(
-            session["csrf_token"], request.form.get("csrf_token", "")
+            session["csrf_token"].encode(), request.form.get("csrf_token", "").encode()
         ):
             abort(400, description="Yêu cầu không hợp lệ hoặc đã hết hạn.")
 
@@ -186,10 +203,12 @@ def protect_authentication_forms():
 @app.route("/")
 def home():
     products_by_category = {}
-    for product in get_home_products():
+    products = get_home_products()
+    for product in products:
         products_by_category.setdefault(product["category_name"], []).append(product)
 
-    return _render("home/index.html", products_by_category=products_by_category)
+    featured = next((p for p in products if p["stock_quantity"] > 0), products[0] if products else None)
+    return _render("home/index.html", products_by_category=products_by_category, featured=featured)
 
 
 def _catalog_filters(category_id=None):
@@ -208,7 +227,7 @@ def _catalog_filters(category_id=None):
             value = Decimal(raw_value)
         except InvalidOperation:
             abort(400, description="Khoảng giá không hợp lệ.")
-        if not value.is_finite() or value < 0:
+        if not value.is_finite() or value < 0 or value > Decimal("9999999999999999.99"):
             abort(400, description="Khoảng giá không hợp lệ.")
         prices[field] = value
 
@@ -232,7 +251,7 @@ def _catalog_filters(category_id=None):
 def search_products():
     filters = _catalog_filters()
     products = get_catalog_products(**filters)
-    return _render("products/search.html", products=products, filters=filters)
+    return _render("products/list.html", products=products, filters=filters)
 
 
 @app.route("/<category_slug>")
@@ -240,43 +259,19 @@ def category_page(category_slug):
     categories_map = {record["slug"]: record for record in get_categories()}
     category = categories_map.get(category_slug)
     if category is None:
-        return "Không tìm thấy danh mục", 404
+        abort(404)
 
     filters = _catalog_filters(category["category_id"])
     products = get_catalog_products(**filters)
 
-    products_by_name = {}
+    groups = {}
     for product in products:
-        name = product["product_name"]
-        grouped_product = products_by_name.setdefault(
-            name,
-            {
-                "product_name": name,
-                "image_url": product["image_url"],
-                "product_id": product["product_id"],
-                "descriptions": [],
-            },
-        )
-        option = {
-            "product_id": product["product_id"],
-            "ram": product["ram"],
-            "rom": product["rom"],
-            "charger_power": product["charger_power"],
-            "price": product["price"],
-            "stock_quantity": product["stock_quantity"],
-        }
-        if not any(
-            all(existing[field] == option[field] for field in ("ram", "rom", "charger_power", "price"))
-            for existing in grouped_product["descriptions"]
-        ):
-            grouped_product["descriptions"].append(option)
-
+        groups.setdefault(product["product_name"], []).append(product)
     return _render(
-        "products/list.html",
-        category_name=category["category_name"],
-        products=list(products_by_name.values()),
-        filters=filters,
+        "products/list.html", category_name=category["category_name"],
+        groups=groups, products=products, filters=filters,
     )
+
 
 @app.route("/products/<int:product_id>")
 def product_detail(product_id):
@@ -284,8 +279,8 @@ def product_detail(product_id):
     try:
         cursor = conn.cursor()
         cursor.execute(
-            """--sql
-            SELECT p.*, c.category_name, c.slug, img.image_url
+            f"""--sql
+            SELECT p.*, {AVAILABLE_STOCK_SQL} AS available, c.category_name, c.slug, img.image_url
             FROM Products AS p
             JOIN Categories AS c ON c.category_id = p.category_id
             OUTER APPLY (
@@ -294,7 +289,7 @@ def product_detail(product_id):
                 WHERE pi.product_id = p.product_id
                 ORDER BY pi.is_primary DESC, pi.image_id ASC
             ) AS img
-            WHERE p.product_id = ? AND p.is_active = 1;
+            WHERE p.product_id = ? AND p.is_active = 1 AND c.is_active = 1;
             """,
             (product_id,),
         )
@@ -304,11 +299,11 @@ def product_detail(product_id):
         if products:
             product = products[0]
             cursor.execute(
-                """--sql
+                f"""--sql
                 SELECT product_id, color, ram, rom, charger_power, price,
-                    stock_quantity, is_active
-                FROM Products
-                WHERE category_id = ?
+                    {AVAILABLE_STOCK_SQL} AS stock_quantity, is_active
+                FROM Products AS p
+                WHERE category_id = ? AND is_active = 1
                     AND product_name = ?
                 ORDER BY product_id ASC;
                 """,
@@ -364,8 +359,8 @@ def product_detail(product_id):
                 ):
                     abort(404)
                 cursor.execute(
-                    """--sql
-                    SELECT p.*, c.category_name, c.slug, img.image_url
+                    f"""--sql
+                    SELECT p.*, {AVAILABLE_STOCK_SQL} AS available, c.category_name, c.slug, img.image_url
                     FROM Products AS p
                     JOIN Categories AS c ON c.category_id = p.category_id
                     OUTER APPLY (
@@ -376,7 +371,7 @@ def product_detail(product_id):
                     ) AS img
                     WHERE p.product_id = ?
                         AND p.category_id = ?
-                        AND p.product_name = ?;
+                        AND p.product_name = ? AND p.is_active = 1 AND c.is_active = 1;
                     """,
                     (
                         selected_variant_id,
@@ -389,6 +384,11 @@ def product_detail(product_id):
                     abort(404)
                 product = selected_products[0]
 
+            configurations = {}
+            for variant in variants:
+                configuration = (variant["ram"], variant["charger_power"])
+                if configuration not in configurations or variant["product_id"] == product["product_id"]:
+                    configurations[configuration] = variant
             for variant in variants:
                 if variant["color"] and not any(
                     option["color"] == variant["color"] for option in color_options
@@ -416,8 +416,9 @@ def product_detail(product_id):
 
     return _render(
         "products/detail.html",
-        product=product,
+        product={**product, "stock_quantity": product["available"]},
         base_product_id=products[0]["product_id"],
+        configurations=configurations,
         color_options=color_options,
         rom_options=rom_options,
         supports_engraving=(
@@ -425,6 +426,45 @@ def product_detail(product_id):
             or "apple pencil" in product["product_name"].casefold()
         ),
     )
+
+def _cart_items(cart):
+    product_ids = [int(product_id) for product_id in cart]
+    placeholders = ", ".join("?" for _ in product_ids)
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""--sql
+            SELECT p.product_id, p.product_name, p.color, p.price,
+                {AVAILABLE_STOCK_SQL} AS stock_quantity, p.ram, p.rom, img.image_url
+            FROM Products AS p
+            OUTER APPLY (
+                SELECT TOP 1 pi.image_url
+                FROM ProductImages AS pi
+                WHERE pi.product_id = p.product_id
+                ORDER BY pi.is_primary DESC, pi.image_id ASC
+            ) AS img
+            WHERE p.product_id IN ({placeholders}) AND p.is_active = 1
+                AND EXISTS (SELECT 1 FROM Categories c WHERE c.category_id = p.category_id AND c.is_active = 1);
+            """,
+            tuple(product_ids),
+        )
+        products = rows_to_dicts(cursor)
+    finally:
+        conn.close()
+
+    items = []
+    for product in products:
+        product["quantity"] = cart.get(str(product["product_id"]), 0)
+        product["line_total"] = product["price"] * product["quantity"]
+        product["stock_available"] = product["quantity"] <= product["stock_quantity"]
+        product["engraving_text"] = session.get("cart_engraving", {}).get(
+            str(product["product_id"]), ""
+        )
+        items.append(product)
+
+    return items
+
 
 @app.route("/cart")
 def cart_page():
@@ -439,59 +479,15 @@ def cart_page():
     if not cart:
         return _render("cart/index.html", items=[], total=0)
 
-    product_ids = [int(product_id) for product_id in cart]
-    placeholders = ", ".join("?" for _ in product_ids)
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-        cursor.execute(
-            f"""--sql
-            SELECT p.product_id, p.product_name, p.color, p.price,
-                p.stock_quantity, p.ram, p.rom, img.image_url
-            FROM Products AS p
-            OUTER APPLY (
-                SELECT TOP 1 pi.image_url
-                FROM ProductImages AS pi
-                WHERE pi.product_id = p.product_id
-                ORDER BY pi.is_primary DESC, pi.image_id ASC
-            ) AS img
-            WHERE p.product_id IN ({placeholders}) AND p.is_active = 1;
-            """,
-            tuple(product_ids),
-        )
-        products = rows_to_dicts(cursor)
-    finally:
-        conn.close()
-
-    items = []
-    available_ids = set()
-    for product in products:
-        available_ids.add(str(product["product_id"]))
-        product["quantity"] = cart.get(str(product["product_id"]), 0)
-        product["line_total"] = product["price"] * product["quantity"]
-        product["stock_available"] = product["quantity"] <= product["stock_quantity"]
-        product["engraving_text"] = session.get("cart_engraving", {}).get(
-            str(product["product_id"]), ""
-        )
-        items.append(product)
-
-    removed_ids = set(cart) - available_ids
-    if removed_ids:
-        session["cart"] = {
-            product_id: quantity
-            for product_id, quantity in cart.items()
-            if product_id in available_ids
-        }
-        session["cart_engraving"] = {
-            product_id: engraving
-            for product_id, engraving in session.get("cart_engraving", {}).items()
-            if product_id in available_ids
-        }
-        flash("Một số sản phẩm không còn khả dụng đã được xóa khỏi giỏ hàng.", "error")
-
+    items = _cart_items(cart)
+    available_ids = {str(item["product_id"]) for item in items}
+    unavailable = {key: cart[key] for key in cart if key not in available_ids}
     total = sum((item["line_total"] for item in items), 0)
-    can_checkout = all(item["stock_available"] for item in items)
-    return _render("cart/index.html", items=items, total=total, can_checkout=can_checkout)
+    return _render(
+        "cart/index.html", items=items, total=total, unavailable=unavailable,
+        can_checkout=not unavailable and all(item["stock_available"] for item in items),
+    )
+
 
 @app.post("/cart/items/<int:product_id>")
 def add_to_cart(product_id):
@@ -502,15 +498,19 @@ def add_to_cart(product_id):
     if login_redirect:
         return login_redirect
 
+    quantity = request.form.get("quantity", type=int) if "quantity" in request.form else 1
+    if quantity is None or quantity < 1:
+        abort(400, description="Số lượng phải là số nguyên dương.")
+
     conn = get_connection()
     try:
         cursor = conn.cursor()
         cursor.execute(
-            """--sql
-            SELECT p.stock_quantity, p.product_name, c.category_name
+            f"""--sql
+            SELECT {AVAILABLE_STOCK_SQL} AS stock_quantity, p.product_name, c.category_name
             FROM Products AS p
             JOIN Categories AS c ON c.category_id = p.category_id
-            WHERE p.product_id = ? AND p.is_active = 1;
+            WHERE p.product_id = ? AND p.is_active = 1 AND c.is_active = 1;
             """,
             (product_id,),
         )
@@ -529,14 +529,14 @@ def add_to_cart(product_id):
     )
     if engraving_text and (
         not supports_engraving
-        or len(engraving_text.encode("utf-16-le")) // 2 > 30
+        or _nvarchar_length(engraving_text) > 30
         or any(ord(character) < 32 for character in engraving_text)
     ):
         abort(400, description="Nội dung khắc không hợp lệ hoặc sản phẩm không hỗ trợ khắc.")
     if product[0] < 1:
         return _flash_redirect("product_detail", "Sản phẩm hiện đã hết hàng.", "error", product_id=product_id)
-    if cart.get(product_key, 0) >= product[0]:
-        return _flash_redirect("product_detail", "Số lượng trong giỏ đã đạt tồn kho hiện có.", "error", product_id=product_id)
+    if cart.get(product_key, 0) + quantity > product[0]:
+        return _flash_redirect("product_detail", "Số lượng vượt quá tồn kho hiện có.", "error", product_id=product_id)
     current_engraving = session.get("cart_engraving", {}).get(product_key, "")
     if cart.get(product_key, 0) and current_engraving != engraving_text:
         return _flash_redirect(
@@ -545,7 +545,8 @@ def add_to_cart(product_id):
             "Hãy xóa sản phẩm hiện tại trước khi chọn nội dung khác.",
             "error",
         )
-    cart[product_key] = cart.get(product_key, 0) + 1
+    cart[product_key] = cart.get(product_key, 0) + quantity
+    session["checkout_key"] = uuid4().hex
     session["cart"] = cart
     if engraving_text:
         engravings = session.get("cart_engraving", {})
@@ -565,6 +566,7 @@ def remove_from_cart(product_id):
     cart = session.get("cart", {})
     product_key = str(product_id)
     cart.pop(product_key, None)
+    session["checkout_key"] = uuid4().hex
     session["cart"] = cart
     engravings = session.get("cart_engraving", {})
     engravings.pop(product_key, None)
@@ -592,10 +594,10 @@ def update_cart_quantity(product_id):
     try:
         cursor = conn.cursor()
         cursor.execute(
-            """--sql
-            SELECT stock_quantity
-            FROM Products
-            WHERE product_id = ? AND is_active = 1;
+            f"""--sql
+            SELECT {AVAILABLE_STOCK_SQL}
+            FROM Products p JOIN Categories c ON c.category_id = p.category_id
+            WHERE p.product_id = ? AND p.is_active = 1 AND c.is_active = 1;
             """,
             (product_id,),
         )
@@ -611,6 +613,7 @@ def update_cart_quantity(product_id):
     if str(product_id) not in cart:
         abort(404)
     cart[str(product_id)] = quantity
+    session["checkout_key"] = uuid4().hex
     session["cart"] = cart
     return _flash_redirect("cart_page", "Đã cập nhật số lượng sản phẩm.")
 
@@ -628,32 +631,8 @@ def checkout():
     if not cart:
         return _flash_redirect("cart_page", "Giỏ hàng của bạn đang trống.", "error")
 
-    product_ids = [int(product_id) for product_id in cart]
-    placeholders = ", ".join("?" for _ in product_ids)
     if request.method == "GET":
-        conn = get_connection()
-        try:
-            cursor = conn.cursor()
-            cursor.execute(
-                f"""--sql
-                SELECT p.product_id, p.product_name, p.color, p.price,
-                    p.stock_quantity
-                FROM Products AS p
-                WHERE p.product_id IN ({placeholders}) AND p.is_active = 1;
-                """,
-                tuple(product_ids),
-            )
-            products = rows_to_dicts(cursor)
-        finally:
-            conn.close()
-        items = []
-        for product in products:
-            product["quantity"] = cart.get(str(product["product_id"]), 0)
-            product["line_total"] = product["price"] * product["quantity"]
-            product["engraving_text"] = session.get("cart_engraving", {}).get(
-                str(product["product_id"]), ""
-            )
-            items.append(product)
+        items = _cart_items(cart)
         if len(items) != len(cart):
             return _flash_redirect("cart_page", "Một số sản phẩm trong giỏ không còn khả dụng.", "error")
         if any(item["quantity"] > item["stock_quantity"] for item in items):
@@ -661,8 +640,18 @@ def checkout():
         customer = _load_customer_profile()
         if customer is None:
             return _flash_redirect("login", "Vui lòng đăng nhập lại.", "error")
+        # Old signed carts predate cart keys. Give concurrent first views the same key.
+        if "checkout_key" not in session:
+            session["checkout_key"] = hmac.digest(
+                app.secret_key.encode(), f'{session["customer_user_id"]}/{_csrf_token()}'.encode(), "sha256"
+            ).hex()[:32]
+        checkout_key = session["checkout_key"]
+        quote = order_receipt_serializer.dumps({
+            "checkout_key": checkout_key,
+            "prices": {str(item["product_id"]): str(item["price"]) for item in items},
+        })
         return _render(
-            "cart/checkout.html",
+            "cart/checkout.html", quote=quote,
             items=items,
             total=sum((item["line_total"] for item in items), 0),
             payment_choices=PAYMENT_METHOD_LABELS.copy(),
@@ -683,46 +672,73 @@ def checkout():
     consultation_message = request.form.get("consultation_message", "").strip()
     if (
         not shipping_address
-        or len(shipping_address) > 255
-        or len(customer_note) > 255
+        or _nvarchar_length(shipping_address) > 255
+        or _nvarchar_length(customer_note) > 255
         or (trade_in_requested and not trade_in_device)
-        or len(trade_in_device) > 160
-        or len(consultation_message) > 255
+        or _nvarchar_length(trade_in_device) > 160
+        or _nvarchar_length(consultation_message) > 255
     ):
         abort(400, description="Vui lòng nhập thông tin giao hàng hợp lệ.")
 
+    try:
+        quote = order_receipt_serializer.loads(request.form.get("quote", ""))
+    except BadSignature:
+        abort(400, description="Vui lòng mở lại trang đặt hàng để xác nhận giá.")
+    key = session.get("checkout_key")
+    if not key or quote.get("checkout_key") != key:
+        return _flash_redirect("cart_page", "Giỏ hàng đã thay đổi. Vui lòng kiểm tra lại.", "error")
+
+    product_ids = sorted(int(product_id) for product_id in cart)
+    placeholders = ", ".join("?" for _ in product_ids)
     conn = get_connection()
     try:
         cursor = conn.cursor()
+        # Serialize retries for this customer, including two simultaneous requests.
+        cursor.execute(
+            "SELECT user_id FROM Users WITH (UPDLOCK, ROWLOCK) "
+            "WHERE user_id = ? AND role = 3 AND is_active = 1;", (session["customer_user_id"],)
+        )
+        if not cursor.fetchone():
+            abort(403)
+        cursor.execute(
+            "SELECT order_id FROM Orders WHERE checkout_key = ? AND user_id = ?;",
+            (key, session["customer_user_id"]),
+        )
+        previous = cursor.fetchone()
+        if previous:
+            conn.rollback()  # Release the customer lock on a replay.
+            return _confirmed_order(previous[0])
+
+        # Staff transitions take these same product locks in ascending order.
+        for product_id in product_ids:
+            cursor.execute(
+                "SELECT product_id FROM Products WITH (UPDLOCK, ROWLOCK) WHERE product_id = ?;",
+                (product_id,),
+            )
+            cursor.fetchone()
         cursor.execute(
             f"""--sql
             SELECT p.product_id, p.product_name, p.color, p.price,
-                p.stock_quantity, ISNULL(reserved.reserved_quantity, 0) AS reserved_quantity
-            FROM Products AS p WITH (UPDLOCK, ROWLOCK)
-            OUTER APPLY (
-                SELECT SUM(d.quantity) AS reserved_quantity
-                FROM OrderDetails AS d
-                JOIN Orders AS o ON o.order_id = d.order_id
-                WHERE d.product_id = p.product_id
-                    AND o.stock_committed = 0
-                    AND o.order_status <> N'Đã hủy'
-            ) AS reserved
-            WHERE p.product_id IN ({placeholders}) AND p.is_active = 1;
-            """,
-            tuple(product_ids),
+                {AVAILABLE_STOCK_SQL} AS stock_quantity
+            FROM Products AS p
+            JOIN Categories AS c ON c.category_id = p.category_id
+            WHERE p.product_id IN ({placeholders}) AND p.is_active = 1 AND c.is_active = 1;
+            """, tuple(product_ids),
         )
         products = rows_to_dicts(cursor)
         products_by_id = {str(product["product_id"]): product for product in products}
         if len(products_by_id) != len(cart):
             abort(409, description="Một số sản phẩm không còn khả dụng.")
         if any(
-            quantity < 1
-            or quantity
-            > products_by_id[product_id]["stock_quantity"]
-            - products_by_id[product_id]["reserved_quantity"]
+            not 1 <= quantity <= products_by_id[product_id]["stock_quantity"]
             for product_id, quantity in cart.items()
         ):
             abort(409, description="Tồn kho không đủ cho số lượng đã chọn.")
+
+        prices = {product_id: str(item["price"]) for product_id, item in products_by_id.items()}
+        if quote["prices"] != prices:
+            conn.rollback()
+            return _flash_redirect("checkout", "Giá sản phẩm đã thay đổi. Vui lòng xác nhận tổng mới.", "error")
 
         items = [
             (
@@ -769,10 +785,10 @@ def checkout():
             """--sql
             INSERT INTO Orders (
                 user_id, total_amount, payment_method, shipping_address,
-                shipping_fee, note, stock_committed
+                shipping_fee, note, stock_committed, checkout_key
             )
             OUTPUT INSERTED.order_id
-            VALUES (?, ?, ?, ?, 0, ?, 0);
+            VALUES (?, ?, ?, ?, 0, ?, 0, ?);
             """,
             (
                 session["customer_user_id"],
@@ -780,6 +796,7 @@ def checkout():
                 payment_method,
                 shipping_address,
                 note,
+                key,
             ),
         )
         order_id = cursor.fetchone()[0]
@@ -799,14 +816,14 @@ def checkout():
                     engraving_text or None,
                 ),
             )
-            create_order_notification(
-                cursor,
-                session["customer_user_id"],
-                order_id,
-                "order_placed",
-                "Đặt hàng thành công",
-                f"Đơn hàng #{order_id} đã được tiếp nhận và đang chờ duyệt.",
-            )
+        create_order_notification(
+            cursor,
+            session["customer_user_id"],
+            order_id,
+            "order_placed",
+            "Đặt hàng thành công",
+            f"Đơn hàng #{order_id} đã được tiếp nhận và đang chờ duyệt.",
+        )
         conn.commit()
     except Exception:
         conn.rollback()
@@ -814,8 +831,13 @@ def checkout():
     finally:
         conn.close()
 
+    return _confirmed_order(order_id)
+
+
+def _confirmed_order(order_id):
     session.pop("cart", None)
     session.pop("cart_engraving", None)
+    session.pop("checkout_key", None)
     receipt_token = order_receipt_serializer.dumps({"order_id": order_id})
     return _flash_redirect(
         "order_confirmation",
@@ -834,6 +856,18 @@ def order_confirmation(order_id, receipt_token):
     if receipt_data.get("order_id") != order_id:
         abort(404)
 
+    return _customer_order_detail(order_id, confirmation=True)
+
+
+@app.get("/account/orders/<int:order_id>")
+def customer_order_detail(order_id):
+    return _customer_order_detail(order_id, confirmation=False)
+
+
+def _customer_order_detail(order_id, confirmation):
+    customer_id = session.get("customer_user_id")
+    if customer_id is None:
+        return redirect(url_for("login"))
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -844,9 +878,9 @@ def order_confirmation(order_id, receipt_token):
                 o.order_status, o.note, u.full_name, u.phone
             FROM Orders AS o
             JOIN Users AS u ON u.user_id = o.user_id
-            WHERE o.order_id = ?;
+            WHERE o.order_id = ? AND o.user_id = ? AND u.role = 3 AND u.is_active = 1;
             """,
-            (order_id,),
+            (order_id, customer_id),
         )
         order_rows = rows_to_dicts(cursor)
         if not order_rows:
@@ -871,6 +905,7 @@ def order_confirmation(order_id, receipt_token):
         order=order_rows[0],
         items=items,
         home_url=url_for("home"),
+        confirmation=confirmation,
     )
 
 @app.route("/login", methods=["GET", "POST"])
@@ -895,6 +930,9 @@ def login():
             conn.close()
 
         if user and user[3] in (1, 2, 3) and user[4] and check_password_hash(user[2], password):
+            if session.get("customer_user_id") not in (None, user[0]):
+                session.pop("cart", None)
+                session.pop("cart_engraving", None)
             _clear_auth_session()
             session.permanent = False
 
@@ -986,6 +1024,8 @@ def forgot_password():
 
 @app.post("/logout")
 def logout():
+    session.pop("cart", None)
+    session.pop("cart_engraving", None)
     _clear_auth_session()
     return _flash_redirect("login", "Bạn đã đăng xuất.")
 
@@ -1011,7 +1051,9 @@ def _load_customer_profile():
         conn.close()
 
     if not row:
-        session.pop("customer_user_id", None)
+        session.pop("cart", None)
+        session.pop("cart_engraving", None)
+        _clear_auth_session()
         return None
 
     return {
@@ -1144,10 +1186,10 @@ def edit_customer_account():
 
         if (
             not full_name
-            or len(full_name) > 100
+            or _nvarchar_length(full_name) > 100
             or (phone and not _validate_phone(phone))
             or (email and not _validate_email(email))
-            or (address and len(address) > 255)
+            or (address and _nvarchar_length(address) > 255)
         ):
             flash("Vui lòng kiểm tra lại thông tin cá nhân.", "error")
             return _render("account/edit.html", customer=customer)
@@ -1244,18 +1286,23 @@ def register():
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
 
-        if (
-            not full_name
-            or len(full_name) > 100
-            or not username
-            or len(username) > 50
-            or (phone and not _validate_phone(phone))
-            or (email and not _validate_email(email))
-            or (address and len(address) > 255)
-            or len(password) < 8
-            or password != confirm_password
-        ):
-            flash("Vui lòng kiểm tra lại thông tin đăng ký.", "error")
+        errors = []
+        if not full_name or _nvarchar_length(full_name) > 100:
+            errors.append("Họ và tên phải có từ 1 đến 100 ký tự.")
+        if not username or len(username) > 50:
+            errors.append("Tên đăng nhập phải có từ 1 đến 50 ký tự.")
+        if phone and not _validate_phone(phone):
+            errors.append("Số điện thoại phải có từ 7 đến 15 chữ số.")
+        if email and not _validate_email(email):
+            errors.append("Địa chỉ email không hợp lệ.")
+        if address and _nvarchar_length(address) > 255:
+            errors.append("Địa chỉ tối đa 255 ký tự.")
+        if len(password) < 8:
+            errors.append("Mật khẩu cần ít nhất 8 ký tự.")
+        if password != confirm_password:
+            errors.append("Hai mật khẩu chưa khớp.")
+        if errors:
+            flash("Vui lòng kiểm tra lại thông tin đăng ký. " + " ".join(errors), "error")
             return _form("auth/register.html")
 
         conn = get_connection()
@@ -1296,6 +1343,12 @@ def register():
                 ),
             )
             conn.commit()
+        except pyodbc.IntegrityError as error:
+            conn.rollback()
+            if any(code in str(error) for code in ("2627", "2601")):
+                flash("Tên đăng nhập hoặc email đã được sử dụng.", "error")
+                return _form("auth/register.html")
+            raise
         except Exception:
             conn.rollback()
             raise
@@ -1307,5 +1360,28 @@ def register():
     return _form("auth/register.html")
 
 
+@app.errorhandler(400)
+@app.errorhandler(403)
+@app.errorhandler(404)
+@app.errorhandler(409)
+def storefront_error(error):
+    if request.blueprint in {"admin", "sales"}:
+        return error
+    messages = {
+        400: "Dữ liệu chưa hợp lệ",
+        403: "Truy cập bị từ chối",
+        404: "Không tìm thấy trang",
+        409: "Thông tin đã thay đổi",
+    }
+    description = {
+        404: "Trang hoặc sản phẩm này không còn khả dụng.",
+        403: "Tài khoản hiện tại không có quyền thực hiện thao tác này.",
+    }.get(error.code, error.description)
+    # An invalid request can fail before database access. Render its recovery links independently.
+    return app.jinja_env.get_template("error.html").render(
+        error=error, heading=messages[error.code], description=description, request=request
+    ), error.code
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()

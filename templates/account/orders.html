@@ -3,6 +3,7 @@
 {% block title %}Theo dõi đơn hàng | {{ store_name }}{% endblock %}
 
 {% block content %}
+{% include "account/nav.html" %}
 <section class="customer-account customer-orders">
   <h1>Theo dõi đơn hàng</h1>
   <p class="customer-orders-intro">Xem trạng thái mới nhất của các đơn hàng bạn đã đặt.</p>
@@ -60,6 +61,7 @@
         <p class="customer-orders-empty">Không có thông tin sản phẩm cho đơn hàng này.</p>
         {% endif %}
       </div>
+      <a class="text-link" href="{{ url_for('customer_order_detail', order_id=order.order_id) }}">Xem chi tiết đơn hàng →</a>
     </article>
     {% endfor %}
   </div>
