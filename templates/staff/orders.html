@@ -1,67 +1,140 @@
 {% extends "staff/base.html" %}
+{% from "staff/_macros.html" import status_badge %}
 {% block staff_content %}
-<div class="page-heading"><div><p class="eyebrow">QUẢN LÝ BÁN HÀNG</p><h1>Đơn hàng &amp; hóa đơn</h1><p class="page-subtitle">Duyệt hoặc hủy đơn, tra cứu hóa đơn theo khoảng thời gian.</p></div></div>
-<section class="panel">
-  <div class="panel-heading"><div><h2>Danh sách đơn hàng</h2><p>Tối đa 250 đơn hàng mới nhất</p></div>
-    <form class="inline-search" method="get">
-      <input type="search" name="q" value="{{ search }}" placeholder="Mã đơn hoặc tên khách" aria-label="Tìm đơn hàng">
-      <label>Từ ngày <input type="date" name="from_date" value="{{ from_date }}"></label>
-      <label>Đến ngày <input type="date" name="to_date" value="{{ to_date }}"></label>
-      <button class="button button-light" type="submit">Lọc</button>
-    </form>
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">QUẢN LÝ BÁN HÀNG</p>
+    <h1>Đơn hàng &amp; hóa đơn</h1>
+    <p class="page-subtitle">Duyệt hoặc hủy đơn, theo dõi giao hàng và tra cứu hóa đơn theo khoảng thời gian.</p>
   </div>
-  {% if orders %}
-  <div class="table-wrap"><table class="order-list-table"><thead><tr><th>Mã đơn / Ngày</th><th>Khách hàng</th><th>Địa chỉ nhận</th><th>Thanh toán</th><th>Tổng tiền</th><th>Trạng thái</th><th>Hóa đơn</th></tr></thead><tbody>
-  {% for order in orders %}
-  <tr>
-    <td><strong>#{{ order.order_id }}</strong><small class="table-subtext">{{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</small></td>
-    <td><strong>{{ order.full_name }}</strong><small class="table-subtext">{{ order.phone or "Chưa có số điện thoại" }}</small></td>
-    <td class="address-cell">{{ order.shipping_address }}</td><td>{{ order.payment_method or "—" }}</td><td class="strong">{{ order.total_amount|vnd }}</td>
-    <td>
-      <div class="order-actions">
-        {% if order.order_status == "Chờ duyệt" %}
-        <div class="approval-actions">
-          <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
-            <button class="button button-small button-approve" type="submit" name="order_status" value="Đang chuẩn bị">Duyệt đơn</button>
-          </form>
-          <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Bạn có chắc muốn không duyệt và hủy đơn hàng này?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
-            <button class="button button-small button-danger" type="submit" name="order_status" value="Đã hủy">Không duyệt</button>
-          </form>
-        </div>
-        {% elif order.order_status == "Đang chuẩn bị" %}
-        <div class="approval-actions">
-          <span class="order-status-text">{{ order.order_status }}</span>
-          <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Xác nhận đơn hàng này đã hoàn tất?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
-            <button class="button button-small button-approve" type="submit" name="order_status" value="Đã giao">Hoàn thành đơn</button>
-          </form>
-          <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Bạn có chắc muốn hủy giao và hủy đơn hàng này?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
-            <button class="button button-small button-danger" type="submit" name="order_status" value="Đã hủy">Hủy giao</button>
-          </form>
-        </div>
-        {% elif order.order_status not in ("Đã giao", "Đã hủy") %}
-        <form class="status-form" method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" {% if "Đã giao" in status_options[order.order_status] %}onsubmit="return confirm(this.elements.order_status.value === 'Đã giao' ? 'Xác nhận đơn hàng này đã hoàn tất?' : 'Bạn có chắc muốn hủy giao và hủy đơn hàng này?')"{% endif %}>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="expected_status" value="{{ order.order_status }}">
-          <select name="order_status" aria-label="Trạng thái đơn {{ order.order_id }}">
-            {% for status in status_options[order.order_status] %}<option value="{{ status }}" {% if order.order_status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}
-          </select>
-          <button class="button button-small button-light" type="submit">Cập nhật</button>
-        </form>
-        {% else %}<span>{{ order.order_status }}</span>{% endif %}
+</div>
+
+<section class="panel">
+  <div class="panel-heading panel-heading-stack">
+    <div class="panel-heading-row">
+      <div>
+        <h2>Danh sách đơn hàng</h2>
+        <p>Hiển thị <span data-visible-count>{{ orders|length }}</span> / {{ orders|length }} đơn (tối đa 250 đơn mới nhất, không bao gồm đơn đã hủy)</p>
       </div>
-    </td>
-    <td><a class="button button-small button-light" href="{{ url_for('sales.order_invoice', order_id=order.order_id) }}">Hóa đơn</a></td>
-  </tr>
-  {% endfor %}
-  </tbody></table></div>
-  {% else %}<div class="empty-state">Không tìm thấy đơn hàng trong khoảng thời gian đã chọn.</div>{% endif %}
+      <form class="inline-search" method="get">
+        <input type="search" name="q" value="{{ search }}" placeholder="Mã đơn hoặc tên khách" aria-label="Tìm đơn hàng" />
+        <label class="inline-date">
+          <span>Từ ngày</span>
+          <input type="date" name="from_date" value="{{ from_date }}" />
+        </label>
+        <label class="inline-date">
+          <span>Đến ngày</span>
+          <input type="date" name="to_date" value="{{ to_date }}" />
+        </label>
+        <button class="button button-primary" type="submit">Lọc</button>
+        {% if search or from_date or to_date %}
+        <a class="button button-light" href="{{ url_for('sales.orders') }}">Đặt lại</a>
+        {% endif %}
+      </form>
+    </div>
+
+    {% if orders %}
+    <div class="client-filter-bar" data-client-filter-bar>
+      <span class="client-filter-label">Lọc nhanh dữ liệu đang tải:</span>
+      <div class="filter-chips" role="group" aria-label="Lọc nhanh theo trạng thái đơn hàng">
+        <button class="filter-chip is-active" type="button" data-filter-group="orders" data-filter-value="all" aria-pressed="true">
+          Tất cả ({{ orders|length }})
+        </button>
+        {% for status_name in ("Chờ duyệt", "Đang chuẩn bị", "Đang giao", "Đã giao") %}
+          {% set count = orders|selectattr("order_status", "equalto", status_name)|list|length %}
+          {% if count > 0 %}
+          <button class="filter-chip" type="button" data-filter-group="orders" data-filter-value="{{ status_name }}" aria-pressed="false">
+            {{ status_name }} ({{ count }})
+          </button>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if orders %}
+  <div class="table-wrap">
+    <table class="order-list-table" data-filter-table="orders">
+      <thead>
+        <tr><th>Mã đơn / Ngày</th><th>Khách hàng</th><th>Địa chỉ nhận</th><th>Thanh toán</th><th>Tổng tiền</th><th>Trạng thái</th><th>Hóa đơn</th></tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+        <tr data-filter-row="orders" data-status="{{ order.order_status }}">
+          <td>
+            <strong class="mono-id">#{{ order.order_id }}</strong>
+            <small class="table-subtext">{{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</small>
+          </td>
+          <td>
+            <strong>{{ order.full_name }}</strong>
+            <small class="table-subtext">{{ order.phone or "Chưa có số điện thoại" }}</small>
+          </td>
+          <td class="address-cell" title="{{ order.shipping_address }}">{{ order.shipping_address }}</td>
+          <td>{{ order.payment_method or "—" }}</td>
+          <td class="strong">{{ order.total_amount|vnd }}</td>
+          <td>
+            <div class="order-actions">
+              {% if order.order_status == "Chờ duyệt" %}
+              <div class="order-status-head">{{ status_badge(order.order_status) }}</div>
+              <div class="approval-actions">
+                <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" data-disable-on-submit>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="expected_status" value="{{ order.order_status }}" />
+                  <button class="button button-small button-approve" type="submit" name="order_status" value="Đang chuẩn bị">Duyệt đơn</button>
+                </form>
+                <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Bạn có chắc muốn không duyệt và hủy đơn hàng này?')" data-disable-on-submit>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="expected_status" value="{{ order.order_status }}" />
+                  <button class="button button-small button-danger" type="submit" name="order_status" value="Đã hủy">Không duyệt</button>
+                </form>
+              </div>
+              {% elif order.order_status == "Đang chuẩn bị" %}
+              <div class="order-status-head">
+                <span class="order-status-text sr-only-keep">{{ status_badge(order.order_status) }}</span>
+              </div>
+              <div class="approval-actions">
+                <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Xác nhận đơn hàng này đã hoàn tất?')" data-disable-on-submit>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="expected_status" value="{{ order.order_status }}" />
+                  <button class="button button-small button-approve" type="submit" name="order_status" value="Đã giao">Hoàn thành đơn</button>
+                </form>
+                <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Bạn có chắc muốn hủy giao và hủy đơn hàng này?')" data-disable-on-submit>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="expected_status" value="{{ order.order_status }}" />
+                  <button class="button button-small button-danger" type="submit" name="order_status" value="Đã hủy">Hủy giao</button>
+                </form>
+              </div>
+              {% elif order.order_status not in ("Đã giao", "Đã hủy") %}
+              <div class="order-status-head">{{ status_badge(order.order_status) }}</div>
+              <form class="status-form" method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" {% if "Đã giao" in status_options[order.order_status] %}onsubmit="return confirm(this.elements.order_status.value === 'Đã giao' ? 'Xác nhận đơn hàng này đã hoàn tất?' : 'Bạn có chắc muốn hủy giao và hủy đơn hàng này?')"{% endif %} data-disable-on-submit>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="expected_status" value="{{ order.order_status }}" />
+                <select name="order_status" aria-label="Trạng thái đơn {{ order.order_id }}">
+                  {% for status in status_options[order.order_status] %}
+                  <option value="{{ status }}" {% if order.order_status == status %}selected{% endif %}>{{ status }}</option>
+                  {% endfor %}
+                </select>
+                <button class="button button-small button-light" type="submit">Cập nhật</button>
+              </form>
+              {% else %}
+              {{ status_badge(order.order_status) }}
+              {% endif %}
+            </div>
+          </td>
+          <td>
+            <a class="button button-small button-light" href="{{ url_for('sales.order_invoice', order_id=order.order_id) }}">Chi tiết &amp; Hóa đơn</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="empty-state" data-filter-empty="orders" hidden>
+    Không có đơn hàng nào ở trạng thái đã chọn trong danh sách hiện tại.
+  </div>
+  {% else %}
+  <div class="empty-state">Không tìm thấy đơn hàng trong khoảng thời gian đã chọn.</div>
+  {% endif %}
 </section>
 {% endblock %}

@@ -8,23 +8,35 @@
     </p>
     <h1>{{ title }}</h1>
   </div>
+  <a class="button button-light" href="{{ url_for('sales.categories') }}">← Danh sách danh mục</a>
 </div>
-<form class="panel form-panel narrow-panel" method="post" enctype="multipart/form-data">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+<form class="panel form-panel narrow-panel" method="post" enctype="multipart/form-data" data-disable-on-submit>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <div class="form-grid">
     <label class="field field-wide">
       Tên danh mục
-      <input name="category_name" required maxlength="100" value="{{ category.category_name if category else '' }}">
+      <input name="category_name" required maxlength="100" value="{{ category.category_name if category else '' }}" />
     </label>
     <label class="field field-wide">
       Slug
-      <input name="slug" required maxlength="100" value="{{ category.slug if category else '' }}">
+      <input name="slug" required maxlength="100" value="{{ category.slug if category else '' }}" />
       <small>Slug dùng cho địa chỉ danh mục, ví dụ: iphone.</small>
     </label>
     <label class="field field-wide">
       Tải ảnh danh mục
-      <input type="file" name="image_file" accept="image/png,image/jpeg,image/webp,image/gif">
+      <input type="file" name="image_file" accept="image/png,image/jpeg,image/webp,image/gif" data-image-input="category-preview" />
+      <small>Hỗ trợ PNG, JPG, JPEG, WEBP hoặc GIF. Tổng request tối đa 10 MiB.</small>
     </label>
+    <div class="field field-wide">
+      <div class="image-preview-box" id="category-preview" {% if not (category and category.image_url) %}hidden{% endif %}>
+        <img
+          {% if category and category.image_url %}src="{{ url_for('static', filename=category.image_url) }}"{% endif %}
+          alt="Xem trước ảnh danh mục"
+          data-preview-img
+        />
+      </div>
+    </div>
     <label class="field field-wide">
       Trạng thái
       <select name="is_active">
@@ -35,7 +47,7 @@
   </div>
   <div class="form-actions">
     <a class="button button-light" href="{{ url_for('sales.categories') }}">Hủy</a>
-    <button class="button button-dark" type="submit">Lưu danh mục</button>
+    <button class="button button-primary" type="submit">Lưu danh mục</button>
   </div>
 </form>
 {% endblock %}

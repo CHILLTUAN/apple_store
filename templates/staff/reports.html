@@ -1,48 +1,144 @@
 {% extends "staff/base.html" %}
+{% from "staff/_macros.html" import staff_icon %}
 {% block staff_content %}
-<div class="page-heading"><div><p class="eyebrow">BÁO CÁO</p><h1>Báo cáo bán hàng</h1><p class="page-subtitle">Thống kê doanh thu và sản phẩm theo thời gian tùy chọn, không tính đơn đã hủy.</p></div></div>
-<section class="panel">
-  <div class="panel-heading"><div><h2>Khoảng thời gian</h2><p>Chọn ngày bắt đầu và kết thúc</p></div>
-    <form class="inline-search" method="get"><label>Từ ngày <input type="date" name="from_date" value="{{ from_date }}" required></label><label>Đến ngày <input type="date" name="to_date" value="{{ to_date }}" required></label><button class="button button-dark" type="submit">Xem báo cáo</button></form>
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">BÁO CÁO</p>
+    <h1>Báo cáo bán hàng</h1>
+    <p class="page-subtitle">Số đơn không bao gồm đơn đã hủy; doanh số chỉ tính đơn đã giao theo ngày đặt, không phải tiền thực thu.</p>
   </div>
-  <section class="stat-grid report-stat-grid">
-    <article class="stat-card"><div class="stat-card-top">Đơn hàng<span class="stat-icon">▤</span></div><strong>{{ totals.order_count }}</strong><small>Không bao gồm đơn đã hủy</small></article>
-    <article class="stat-card"><div class="stat-card-top">Doanh thu<span class="stat-icon">₫</span></div><strong>{{ totals.revenue|vnd }}</strong><small>{{ from_date }} — {{ to_date }}</small></article>
-  </section>
-</section>
+</div>
+
 <section class="panel">
-  <div class="panel-heading"><div><h2>Sản phẩm bán chạy nhất</h2><p>Dựa trên số lượng bán trong khoảng thời gian đã chọn, không bao gồm đơn đã hủy</p></div></div>
+  <div class="panel-heading panel-heading-stack">
+    <div class="panel-heading-row">
+      <div>
+        <h2>Khoảng thời gian</h2>
+        <p>Chọn ngày bắt đầu và kết thúc để tổng hợp số liệu từ hệ thống</p>
+      </div>
+      <form class="inline-search" method="get" id="report-filter-form">
+        <label class="inline-date">
+          <span>Từ ngày</span>
+          <input type="date" name="from_date" value="{{ from_date }}" required />
+        </label>
+        <label class="inline-date">
+          <span>Đến ngày</span>
+          <input type="date" name="to_date" value="{{ to_date }}" required />
+        </label>
+        <button class="button button-primary" type="submit">Xem báo cáo</button>
+      </form>
+    </div>
+    <div class="client-filter-bar">
+      <span class="client-filter-label">Chọn nhanh:</span>
+      <div class="filter-chips" role="group" aria-label="Chọn nhanh khoảng thời gian báo cáo">
+        <button class="filter-chip" type="button" data-date-preset="today">Hôm nay</button>
+        <button class="filter-chip" type="button" data-date-preset="7d">7 ngày qua</button>
+        <button class="filter-chip" type="button" data-date-preset="month">Tháng này</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-stat-grid">
+    <article class="stat-card stat-card-flat">
+      <div class="stat-card-top">
+        <span>Đơn hàng</span>
+        <span class="stat-icon">{{ staff_icon('orders') }}</span>
+      </div>
+      <strong>{{ totals.order_count }}</strong>
+      <div class="stat-card-foot">
+        <small>Không bao gồm đơn đã hủy</small>
+      </div>
+    </article>
+    <article class="stat-card stat-card-flat">
+      <div class="stat-card-top">
+        <span>Doanh thu</span>
+        <span class="stat-icon stat-icon-text">₫</span>
+      </div>
+      <strong>{{ totals.revenue|vnd }}</strong>
+      <div class="stat-card-foot">
+        <small>Đơn đã giao · {{ from_date }} — {{ to_date }}</small>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Sản phẩm bán chạy nhất</h2>
+      <p>Dựa trên số lượng của đơn đã giao trong khoảng ngày đặt đã chọn</p>
+    </div>
+  </div>
   {% if best_sellers %}
-  <div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>RAM</th><th>ROM</th><th>Màu sắc</th><th>Công suất sạc</th><th>Số lượng đã bán</th></tr></thead><tbody>
-    {% for best_seller in best_sellers %}
-    <tr>
-      <td class="strong">{{ best_seller.product_name }}</td>
-      <td>{{ best_seller.ram or "—" }}</td>
-      <td>{{ best_seller.rom or "—" }}</td>
-      <td>{{ best_seller.color or "—" }}</td>
-      <td>{{ best_seller.charger_power or "—" }}</td>
-      <td class="strong">{{ best_seller.quantity_sold }}</td>
-    </tr>
-    {% endfor %}
-  </tbody></table></div>
-  {% else %}<div class="empty-state">Không có sản phẩm bán ra trong khoảng thời gian đã chọn.</div>{% endif %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Sản phẩm</th>
+          <th>RAM</th>
+          <th>ROM</th>
+          <th>Màu sắc</th>
+          <th>Công suất sạc</th>
+          <th class="num-col">Số lượng đã bán</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for best_seller in best_sellers %}
+        <tr>
+          <td class="strong">{{ best_seller.product_name }}</td>
+          <td>{{ best_seller.ram or "—" }}</td>
+          <td>{{ best_seller.rom or "—" }}</td>
+          <td>{{ best_seller.color or "—" }}</td>
+          <td>{{ best_seller.charger_power or "—" }}</td>
+          <td class="num-col strong">{{ best_seller.quantity_sold }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">Không có sản phẩm bán ra trong khoảng thời gian đã chọn.</div>
+  {% endif %}
 </section>
+
 <section class="panel">
-  <div class="panel-heading"><div><h2>Doanh số theo phiên bản</h2><p>Phân loại theo RAM, ROM và màu sắc · Sắp xếp theo số lượng bán giảm dần</p></div></div>
+  <div class="panel-heading">
+    <div>
+      <h2>Doanh số theo phiên bản</h2>
+      <p>Chỉ đơn đã giao · đơn giá tại thời điểm mua · sắp xếp theo số lượng bán giảm dần</p>
+    </div>
+  </div>
   {% if product_sales %}
-  <div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>RAM</th><th>ROM</th><th>Màu sắc</th><th>Công suất sạc</th><th>Số lượng đã bán</th><th>Doanh thu</th></tr></thead><tbody>
-    {% for item in product_sales %}
-    <tr>
-      <td class="strong">{{ item.product_name }}</td>
-      <td>{{ item.ram or "—" }}</td>
-      <td>{{ item.rom or "—" }}</td>
-      <td>{{ item.color or "—" }}</td>
-      <td>{{ item.charger_power or "—" }}</td>
-      <td>{{ item.quantity_sold }}</td>
-      <td class="strong">{{ item.revenue|vnd }}</td>
-    </tr>
-    {% endfor %}
-  </tbody></table></div>
-  {% else %}<div class="empty-state">Không có doanh số trong khoảng thời gian đã chọn.</div>{% endif %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Sản phẩm</th>
+          <th>RAM</th>
+          <th>ROM</th>
+          <th>Màu sắc</th>
+          <th>Công suất sạc</th>
+          <th class="num-col">Số lượng đã bán</th>
+          <th class="num-col">Doanh thu</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in product_sales %}
+        <tr>
+          <td class="strong">{{ item.product_name }}</td>
+          <td>{{ item.ram or "—" }}</td>
+          <td>{{ item.rom or "—" }}</td>
+          <td>{{ item.color or "—" }}</td>
+          <td>{{ item.charger_power or "—" }}</td>
+          <td class="num-col">{{ item.quantity_sold }}</td>
+          <td class="num-col strong">{{ item.revenue|vnd }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">Không có doanh số trong khoảng thời gian đã chọn.</div>
+  {% endif %}
 </section>
 {% endblock %}

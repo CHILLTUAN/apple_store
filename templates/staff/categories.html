@@ -6,31 +6,54 @@
     <h1>Danh mục</h1>
     <p class="page-subtitle">Quản lý các nhóm sản phẩm hiển thị trên cửa hàng.</p>
   </div>
-  <a class="button button-dark" href="{{ url_for('sales.edit_category') }}">＋ Thêm danh mục</a>
+  <a class="button button-primary" href="{{ url_for('sales.edit_category') }}">＋ Thêm danh mục</a>
 </div>
+
 <section class="panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Danh sách danh mục</h2>
+      <p>{{ category_rows|length }} danh mục</p>
+    </div>
+  </div>
   {% if category_rows %}
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>Tên danh mục</th><th>Slug</th><th>Ảnh</th><th>Trạng thái</th><th></th></tr>
+        <tr>
+          <th>Danh mục</th>
+          <th>Slug</th>
+          <th>Trạng thái</th>
+          <th class="col-actions">Thao tác</th>
+        </tr>
       </thead>
       <tbody>
         {% for category in category_rows %}
         <tr>
-          <td class="strong">{{ category.category_name }}</td>
-          <td><code>{{ category.slug }}</code></td>
-          <td>{{ category.image_url or "—" }}</td>
           <td>
-            <span class="status-pill {{ 'status-green' if category.is_active else 'status-muted' }}">
+            <div class="product-cell">
+              {% if category.image_url %}
+              <img src="{{ url_for('static', filename=category.image_url) }}" alt="" />
+              {% else %}
+              <span class="image-placeholder" aria-hidden="true">▦</span>
+              {% endif %}
+              <span>
+                <strong>{{ category.category_name }}</strong>
+                <small>{{ category.image_url or "Chưa có ảnh" }}</small>
+              </span>
+            </div>
+          </td>
+          <td><code>{{ category.slug }}</code></td>
+          <td>
+            <span class="status-badge {{ 'badge-completed' if category.is_active else 'badge-neutral' }}">
               {{ "Đang hiển thị" if category.is_active else "Đã ẩn" }}
             </span>
           </td>
-          <td>
+          <td class="col-actions">
             <div class="row-actions">
               <a class="button button-small button-light" href="{{ url_for('sales.edit_category', category_id=category.category_id) }}">Sửa</a>
-              <form method="post" action="{{ url_for('sales.delete_category', category_id=category.category_id) }}" onsubmit="return confirm('Xóa danh mục này? Chỉ danh mục chưa có sản phẩm mới xóa được.')">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <form method="post" action="{{ url_for('sales.delete_category', category_id=category.category_id) }}" onsubmit="return confirm('Xóa danh mục này? Chỉ danh mục chưa có sản phẩm mới xóa được.')" data-disable-on-submit>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="button button-small button-danger" type="submit">Xóa</button>
               </form>
             </div>
