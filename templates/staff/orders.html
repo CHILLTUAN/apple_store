@@ -23,10 +23,12 @@
         <div class="approval-actions">
           <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
             <button class="button button-small button-approve" type="submit" name="order_status" value="Đang chuẩn bị">Duyệt đơn</button>
           </form>
           <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Bạn có chắc muốn không duyệt và hủy đơn hàng này?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
             <button class="button button-small button-danger" type="submit" name="order_status" value="Đã hủy">Không duyệt</button>
           </form>
         </div>
@@ -35,16 +37,19 @@
           <span class="order-status-text">{{ order.order_status }}</span>
           <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Xác nhận đơn hàng này đã hoàn tất?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
             <button class="button button-small button-approve" type="submit" name="order_status" value="Đã giao">Hoàn thành đơn</button>
           </form>
           <form method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" onsubmit="return confirm('Bạn có chắc muốn hủy giao và hủy đơn hàng này?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_status" value="{{ order.order_status }}">
             <button class="button button-small button-danger" type="submit" name="order_status" value="Đã hủy">Hủy giao</button>
           </form>
         </div>
         {% elif order.order_status not in ("Đã giao", "Đã hủy") %}
         <form class="status-form" method="post" action="{{ url_for('sales.update_status', order_id=order.order_id) }}" {% if "Đã giao" in status_options[order.order_status] %}onsubmit="return confirm(this.elements.order_status.value === 'Đã giao' ? 'Xác nhận đơn hàng này đã hoàn tất?' : 'Bạn có chắc muốn hủy giao và hủy đơn hàng này?')"{% endif %}>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="expected_status" value="{{ order.order_status }}">
           <select name="order_status" aria-label="Trạng thái đơn {{ order.order_id }}">
             {% for status in status_options[order.order_status] %}<option value="{{ status }}" {% if order.order_status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}
           </select>

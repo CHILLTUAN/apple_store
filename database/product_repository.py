@@ -6,12 +6,13 @@ MAX_HOME_PRODUCTS_PER_CATEGORY = 50
 
 
 # Pending orders reserve units until staff commit the physical stock.
-AVAILABLE_STOCK_SQL = """p.stock_quantity - COALESCE((
+RESERVED_STOCK_SQL = """COALESCE((
     SELECT SUM(CONVERT(bigint, d.quantity)) FROM OrderDetails d
     JOIN Orders o ON o.order_id = d.order_id
     WHERE d.product_id = p.product_id AND o.stock_committed = 0
       AND o.order_status <> N'Đã hủy'
 ), 0)"""
+AVAILABLE_STOCK_SQL = f"p.stock_quantity - {RESERVED_STOCK_SQL}"
 
 
 def get_home_product_limit():

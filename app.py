@@ -63,11 +63,16 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 app = Flask(__name__)
 app.register_blueprint(admin_bp)
 app.register_blueprint(sales_bp)
-app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
-if not os.getenv("FLASK_SECRET_KEY"):
-    app.logger.warning(
-        "FLASK_SECRET_KEY is not set; sessions will be invalidated when the app restarts."
-    )
+if not os.getenv("FLASK_SECRET_KEY", "").strip():
+    raise RuntimeError("Cần cấu hình FLASK_SECRET_KEY trong environment hoặc .env trước khi chạy.")
+app.config.update(
+    SECRET_KEY=os.environ["FLASK_SECRET_KEY"],
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "0") == "1",
+    MAX_CONTENT_LENGTH=10 * 1024 * 1024,
+)
+
 
 order_receipt_serializer = URLSafeSerializer(
     app.config["SECRET_KEY"], salt="customer-order-receipt"
@@ -84,7 +89,7 @@ app.jinja_env.filters["vnd"] = format_vnd
 @app.template_filter("store_image")
 def store_image(path):
     root = Path(app.static_folder)
-    if path:
+    if path and not Path(path).drive and not Path(path).is_absolute() and ".." not in Path(path).parts:
         image = (root / path).resolve()
         if image.is_relative_to(root) and image.is_file():
             return url_for("static", filename=image.relative_to(root).as_posix())
@@ -105,7 +110,7 @@ def _require_customer_login(next_url, return_url):
 
 
 def _is_safe_local_redirect(target):
-    if not target or not target.startswith("/"):
+    if not target or not target.startswith("/") or any(ord(ch) < 32 for ch in target):
         return False
     if target.startswith("//") or "\\" in target:
         return False
@@ -173,6 +178,17 @@ def _resolve_payment_method(payment_choice, installment_months=""):
     if payment_choice not in PAYMENT_METHOD_LABELS:
         return None, "Phương thức thanh toán không hợp lệ."
     return PAYMENT_METHOD_LABELS[payment_choice], None
+
+
+@app.after_request
+def protect_response(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    if request.endpoint != "static" and (
+        request.blueprint in {"admin", "sales"}
+        or session.get("customer_user_id") or request.endpoint in PROTECTED_FORM_ENDPOINTS
+    ):
+        response.cache_control.no_store = True
+    return response
 
 
 @app.context_processor
@@ -752,6 +768,8 @@ def checkout():
             (product["price"] * quantity for product, quantity, _ in items),
             Decimal("0"),
         )
+        if total > Decimal("9999999999999999.99"):
+            abort(409, description="Tổng đơn hàng vượt giới hạn. Vui lòng giảm số lượng.")
         order_notes = []
         if customer_note:
             order_notes.append(f"Ghi chú khách hàng: {customer_note}")
@@ -955,7 +973,7 @@ def login():
                 if safe_next_url and (next_url == "/staff" or next_url.startswith("/staff/")):
                     return redirect(next_url)
                 return redirect(url_for("sales.dashboard"))
-            if safe_next_url:
+            if safe_next_url and (next_url == "/admin" or next_url.startswith("/admin/")):
                 return redirect(next_url)
             return redirect(url_for("admin.dashboard"))
 

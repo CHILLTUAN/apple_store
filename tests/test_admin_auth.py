@@ -92,6 +92,8 @@ class UserActionCursor:
         self.description = []
         if "SELECT user_id, full_name, username, role, is_active" in query:
             self.row = USERS_BY_ID.get(params[0])
+        elif "SELECT user_id FROM Users WITH (UPDLOCK, HOLDLOCK)" in query:
+            self.rows = [(1,)]
         elif "SELECT user_id, role, is_active FROM Users" in query:
             self.row = (2, 3, True)
         elif "SELECT user_id, role, is_active, username FROM Users" in query:
@@ -119,11 +121,7 @@ class UserActionCursor:
         elif "SELECT COUNT(*) FROM Users" in query:
             self.row = (1,)
         elif "SELECT COUNT(*) FROM Orders" in query:
-            self.row = (
-                self.cancelled_order_count
-                if "order_status = N'Đã hủy'" in query
-                else self.active_order_count,
-            )
+            self.row = (self.active_order_count + self.cancelled_order_count,)
 
     def fetchone(self):
         return self.row
@@ -427,7 +425,7 @@ class AdminAuthenticationTests(unittest.TestCase):
             any("DELETE FROM Users" in query for query, _ in UserActionCursor.executions)
         )
 
-    def test_guest_with_only_cancelled_orders_is_deleted_with_order_history(self):
+    def test_guest_with_only_cancelled_orders_retains_order_history(self):
         UserActionCursor.user_to_delete = (2, 3, True, "guest_0123456789")
         UserActionCursor.cancelled_order_count = 2
         self._login_admin()
@@ -443,11 +441,7 @@ class AdminAuthenticationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         executed_queries = [query for query, _ in UserActionCursor.executions]
-        self.assertTrue(any("DELETE details" in query for query in executed_queries))
-        self.assertTrue(
-            any("DELETE FROM Orders WHERE user_id" in query for query in executed_queries)
-        )
-        self.assertTrue(any("DELETE FROM Users" in query for query in executed_queries))
+        self.assertFalse(any("DELETE" in query for query in executed_queries))
 
     def test_guest_with_active_orders_cannot_be_deleted(self):
         UserActionCursor.user_to_delete = (2, 3, True, "guest_0123456789")

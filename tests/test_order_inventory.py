@@ -20,7 +20,9 @@ class InventoryCursor:
         self.row = None
         self.rows = []
         self.rowcount = 0
-        if "SELECT product_id FROM OrderDetails" in query:
+        if "SELECT user_id FROM Users WITH" in query:
+            self.row = (2,) if params == (2,) else None
+        elif "SELECT product_id FROM OrderDetails" in query:
             self.rows = [(10,)]
         elif "SELECT product_id FROM Products WITH" in query:
             self.row = (10,)
@@ -57,28 +59,28 @@ class InventoryCursor:
 class OrderInventoryTests(unittest.TestCase):
     def test_approval_deducts_stock_and_cancellation_restores_it(self):
         cursor = InventoryCursor()
-        update_order_status(cursor, 1, "Đang chuẩn bị")
+        update_order_status(cursor, 1, "Đang chuẩn bị", actor_id=2)
         self.assertEqual(cursor.stock, 3)
         self.assertTrue(cursor.stock_committed)
         self.assertEqual(cursor.notifications[0][2], "order_approved")
 
-        update_order_status(cursor, 1, "Đã hủy")
+        update_order_status(cursor, 1, "Đã hủy", actor_id=2)
         self.assertEqual(cursor.stock, 5)
         self.assertFalse(cursor.stock_committed)
         self.assertEqual(cursor.notifications[1][2], "order_rejected")
 
     def test_cancelling_pending_order_releases_reservation_without_stock_change(self):
         cursor = InventoryCursor()
-        update_order_status(cursor, 1, "Đã hủy")
+        update_order_status(cursor, 1, "Đã hủy", actor_id=2)
         self.assertEqual(cursor.stock, 5)
         self.assertFalse(cursor.stock_committed)
         self.assertIn("không được duyệt", cursor.notifications[0][4])
 
     def test_completing_preparing_order_notifies_customer(self):
         cursor = InventoryCursor()
-        update_order_status(cursor, 1, "Đang chuẩn bị")
+        update_order_status(cursor, 1, "Đang chuẩn bị", actor_id=2)
 
-        update_order_status(cursor, 1, "Đã giao")
+        update_order_status(cursor, 1, "Đã giao", actor_id=2)
 
         self.assertEqual(cursor.status, "Đã giao")
         self.assertEqual(cursor.notifications[1][2], "order_completed")
@@ -87,7 +89,7 @@ class OrderInventoryTests(unittest.TestCase):
     def test_completing_in_transit_order_notifies_customer(self):
         cursor = InventoryCursor(status="Đang giao", stock_committed=True)
 
-        update_order_status(cursor, 1, "Đã giao")
+        update_order_status(cursor, 1, "Đã giao", actor_id=2)
 
         self.assertEqual(cursor.status, "Đã giao")
         self.assertEqual(cursor.notifications[0][2], "order_completed")
@@ -96,7 +98,7 @@ class OrderInventoryTests(unittest.TestCase):
         cursor = InventoryCursor(status="Đã giao", stock_committed=True)
 
         with self.assertRaises(OrderStatusTransitionError):
-            update_order_status(cursor, 1, "Đã hủy")
+            update_order_status(cursor, 1, "Đã hủy", actor_id=2)
 
         self.assertEqual(cursor.status, "Đã giao")
         self.assertTrue(cursor.stock_committed)
@@ -106,7 +108,7 @@ class OrderInventoryTests(unittest.TestCase):
     def test_approval_fails_without_enough_stock(self):
         cursor = InventoryCursor(stock=1)
         with self.assertRaises(OrderStatusTransitionError):
-            update_order_status(cursor, 1, "Đang chuẩn bị")
+            update_order_status(cursor, 1, "Đang chuẩn bị", actor_id=2)
         self.assertEqual(cursor.status, "Chờ duyệt")
 
 

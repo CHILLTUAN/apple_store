@@ -42,8 +42,8 @@ CREATE TABLE Products (
     product_name NVARCHAR(200) NOT NULL,
     color NVARCHAR(50),
     description NVARCHAR(MAX),
-    price DECIMAL(18, 2) NOT NULL,
-    stock_quantity INT NOT NULL DEFAULT 0,
+    price DECIMAL(18, 2) NOT NULL CONSTRAINT CK_Products_price CHECK (price >= 0),
+    stock_quantity INT NOT NULL DEFAULT 0 CONSTRAINT CK_Products_stock CHECK (stock_quantity >= 0),
     is_active BIT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT GETDATE(),
     ram VARCHAR(20),
@@ -112,8 +112,8 @@ GO
 CREATE TABLE OrderDetails (
     order_id INT NOT NULL,
     product_id INT NOT NULL,
-    quantity INT NOT NULL,
-    unit_price DECIMAL(18, 2) NOT NULL,
+    quantity INT NOT NULL CONSTRAINT CK_OrderDetails_quantity CHECK (quantity > 0),
+    unit_price DECIMAL(18, 2) NOT NULL CONSTRAINT CK_OrderDetails_price CHECK (unit_price >= 0),
     engraving_text NVARCHAR(30) NULL,
 
     PRIMARY KEY(order_id, product_id),

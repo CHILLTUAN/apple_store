@@ -3,6 +3,7 @@
 <div class="page-heading"><div><p class="eyebrow"><a href="{{ url_for('sales.products') }}">SẢN PHẨM</a> / {{ "CHỈNH SỬA" if product else "THÊM MỚI" }}</p><h1>{{ title }}</h1><p class="page-subtitle">Thông tin được lưu theo các trường hiện có trong cơ sở dữ liệu.</p></div></div>
 <form class="panel form-panel" method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if product %}<input type="hidden" name="original_stock" value="{{ product.stock_quantity }}">{% endif %}
   <div class="form-grid">
     <label class="field field-wide">Tên sản phẩm<input name="product_name" required maxlength="200" value="{{ product.product_name if product else '' }}"></label>
     <label class="field">Danh mục<select name="category_id" required><option value="">Chọn danh mục</option>{% for category in categories %}<option value="{{ category.category_id }}" {% if product and product.category_id == category.category_id %}selected{% endif %}>{{ category.category_name }}</option>{% endfor %}</select></label>

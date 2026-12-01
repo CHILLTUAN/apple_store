@@ -4,6 +4,7 @@ import re
 import secrets
 import uuid
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 import pyodbc
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
@@ -13,18 +14,20 @@ from werkzeug.security import generate_password_hash
 from database.connection import get_connection
 from database.order_repository import (
     OrderNotFoundError,
+    OrderPermissionError,
     ORDER_STATUS_OPTIONS,
     OrderStatusTransitionError,
-    update_order_status,
+    update_order_status as transition_order,
 )
 from database.product_repository import (
+    RESERVED_STOCK_SQL,
     get_admin_products,
 )
 from database.utils import rows_to_dicts
 
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
-ORDER_STATUSES = ("Chờ duyệt", "Đang chuẩn bị", "Đang giao", "Đã giao", "Đã hủy")
+ORDER_STATUSES = tuple(ORDER_STATUS_OPTIONS)
 
 
 @admin_bp.before_request
@@ -74,7 +77,7 @@ def load_admin():
     }
     session.setdefault("csrf_token", secrets.token_urlsafe(32))
     if request.method == "POST" and not hmac.compare_digest(
-        session["csrf_token"], request.form.get("csrf_token", "")
+        session["csrf_token"].encode(), request.form.get("csrf_token", "").encode()
     ):
         abort(400, description="Yêu cầu không hợp lệ hoặc đã hết hạn.")
 
@@ -143,47 +146,72 @@ def _save_uploaded_image(upload, folder, label):
             f"Ảnh {label} phải có định dạng PNG, JPG, JPEG, WEBP hoặc GIF."
         )
 
+    header = upload.stream.read(12)
+    upload.stream.seek(0)
+    signatures = {
+        "png": header.startswith(b"\x89PNG\r\n\x1a\n"),
+        "jpg": header.startswith(b"\xff\xd8\xff"),
+        "jpeg": header.startswith(b"\xff\xd8\xff"),
+        "gif": header.startswith((b"GIF87a", b"GIF89a")),
+        "webp": header[:4] == b"RIFF" and header[8:12] == b"WEBP",
+    }
+    if not signatures[extension]:
+        raise ValueError("Nội dung ảnh không khớp với định dạng tệp.")
     unique_name = f"{uuid.uuid4().hex}.{extension}"
     upload_dir = os.path.join(current_app.static_folder, "images", folder)
     os.makedirs(upload_dir, exist_ok=True)
-    upload.save(os.path.join(upload_dir, unique_name))
+    destination = Path(upload_dir, unique_name)
+    try:
+        upload.save(destination)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
     return f"images/{folder}/{unique_name}"
 
 
 def _save_category(category_id, category, name, slug, is_active, image_upload):
+    if (not name or len(name.encode("utf-16-le")) > 200 or len(slug) > 100
+            or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug)):
+        raise ValueError("Tên danh mục tối đa 100 ký tự. Slug dùng chữ thường, số và dấu gạch ngang.")
+    if slug in {"search", "cart", "checkout", "login", "register", "logout", "account", "forgot-password", "admin", "staff", "static"}:
+        raise ValueError("Slug trùng với đường dẫn của cửa hàng.")
+    uploaded = None
     conn = get_connection()
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT category_id FROM Categories WHERE slug = ? AND category_id <> ?;",
+            "SELECT category_id FROM Categories WITH (UPDLOCK, HOLDLOCK) WHERE slug = ? AND category_id <> ?;",
             (slug, category_id or 0),
         )
         if cursor.fetchone():
             return False
 
-        image_url = _save_uploaded_image(image_upload, "categories", "danh mục")
-        image_url = image_url or (category["image_url"] if category else None)
+        uploaded = _save_uploaded_image(image_upload, "categories", "danh mục")
         if category_id is None:
             cursor.execute(
                 """--sql
                 INSERT INTO Categories (category_name, slug, image_url, is_active)
                 VALUES (?, ?, ?, ?);
                 """,
-                (name, slug, image_url, is_active),
+                (name, slug, uploaded, is_active),
             )
         else:
             cursor.execute(
                 """--sql
                 UPDATE Categories
-                SET category_name = ?, slug = ?, image_url = ?, is_active = ?
+                SET category_name = ?, slug = ?, image_url = COALESCE(?, image_url), is_active = ?
                 WHERE category_id = ?;
                 """,
-                (name, slug, image_url, is_active, category_id),
+                (name, slug, uploaded, is_active, category_id),
             )
+            if cursor.rowcount != 1:
+                abort(404)
         conn.commit()
         return True
     except Exception:
         conn.rollback()
+        if uploaded:
+            Path(current_app.static_folder, uploaded).unlink(missing_ok=True)
         raise
     finally:
         conn.close()
@@ -202,18 +230,99 @@ def _product_form_data(form):
     if price < 0 or stock_quantity < 0:
         raise ValueError("Giá bán và số lượng tồn kho không được âm.")
 
+    if not 0 < category_id <= 2147483647 or stock_quantity > 2147483647:
+        raise ValueError("Danh mục hoặc tồn kho vượt giới hạn cho phép.")
+    cent_price = price.quantize(Decimal("0.01"))
+    if price != cent_price:
+        raise ValueError("Giá bán chỉ được có tối đa hai chữ số thập phân.")
+    if not form.get("product_name", "").strip():
+        raise ValueError("Vui lòng nhập tên sản phẩm.")
+    for field, limit in (("product_name", 200), ("color", 50), ("ram", 20), ("rom", 20), ("charger_power", 20)):
+        if len(form.get(field, "").strip().encode("utf-16-le")) > limit * 2:
+            raise ValueError("Tên hoặc thông số sản phẩm vượt độ dài cho phép.")
+    image_url = form.get("image_url", "").strip()
+    if image_url and (
+        len(image_url) > 255 or ".." in image_url.split("/")
+        or not re.fullmatch(r"images/[A-Za-z0-9_./ -]+\.(?:png|jpe?g|webp|gif)", image_url, re.I)
+    ):
+        raise ValueError("Đường dẫn ảnh sản phẩm không hợp lệ.")
+
     return (
         category_id,
         form.get("product_name", "").strip(),
         form.get("color", "").strip() or None,
         form.get("description", "").strip() or None,
-        price,
+        cent_price,
         stock_quantity,
         form.get("ram", "").strip() or None,
         form.get("rom", "").strip() or None,
         form.get("charger_power", "").strip() or None,
-        form.get("image_url", "").strip(),
+        image_url,
     )
+
+
+def _persist_product(form, upload, product_id=None):
+    data = _product_form_data(form)
+    uploaded = None
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT category_id FROM Categories WITH (HOLDLOCK) WHERE category_id = ? AND is_active = 1;",
+            (data[0],),
+        )
+        if not cursor.fetchone():
+            raise ValueError("Danh mục đã chọn không tồn tại hoặc đang bị ẩn.")
+        if product_id is not None:
+            cursor.execute(
+                "SELECT stock_quantity FROM Products WITH (UPDLOCK, ROWLOCK) WHERE product_id = ?;",
+                (product_id,),
+            )
+            current = cursor.fetchone()
+            if not current:
+                abort(404)
+            if form.get("original_stock") != str(current[0]):
+                raise ValueError("Tồn kho đã thay đổi. Hãy tải lại sản phẩm trước khi lưu.")
+            cursor.execute(
+                f"SELECT {RESERVED_STOCK_SQL} FROM Products p WHERE p.product_id = ?;",
+                (product_id,),
+            )
+            if data[5] < cursor.fetchone()[0]:
+                raise ValueError("Tồn kho mới thấp hơn số lượng đã được giữ cho đơn hàng.")
+        cursor.execute(
+            """SELECT TOP 1 product_id FROM Products WITH (UPDLOCK, HOLDLOCK)
+               WHERE category_id = ? AND product_name = ? AND ISNULL(color, '') = ?
+                 AND ISNULL(ram, '') = ? AND ISNULL(rom, '') = ? AND ISNULL(charger_power, '') = ?
+                 AND product_id <> ?;""",
+            (data[0], data[1], data[2] or "", data[6] or "", data[7] or "", data[8] or "", product_id or 0),
+        )
+        if cursor.fetchone():
+            raise ValueError("Phiên bản sản phẩm này đã tồn tại.")
+        if product_id is None:
+            cursor.execute(
+                """INSERT INTO Products (category_id, product_name, color, description, price,
+                       stock_quantity, ram, rom, charger_power)
+                   OUTPUT INSERTED.product_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);""",
+                data[:9],
+            )
+            product_id = cursor.fetchone()[0]
+        else:
+            cursor.execute(
+                """UPDATE Products SET category_id = ?, product_name = ?, color = ?, description = ?,
+                       price = ?, stock_quantity = ?, ram = ?, rom = ?, charger_power = ?
+                   WHERE product_id = ?;""",
+                (*data[:9], product_id),
+            )
+        uploaded = _save_uploaded_image(upload, "products", "sản phẩm")
+        _save_product_image(cursor, product_id, uploaded or data[9])
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        if uploaded:
+            Path(current_app.static_folder, uploaded).unlink(missing_ok=True)
+        raise
+    finally:
+        conn.close()
 
 
 def _product_categories():
@@ -230,14 +339,14 @@ def dashboard():
             SELECT
                 (SELECT COUNT(*) FROM Users WHERE role = 3 AND is_active = 1) AS customers,
                 (SELECT ISNULL(SUM(total_amount), 0) FROM Orders
-                    WHERE order_status <> N'Đã hủy'
+                    WHERE order_status = N'Đã giao'
                     AND CAST(order_date AS DATE) = CAST(GETDATE() AS DATE)) AS revenue_today,
                 (SELECT ISNULL(SUM(total_amount), 0) FROM Orders
-                    WHERE order_status <> N'Đã hủy'
+                    WHERE order_status = N'Đã giao'
                     AND YEAR(order_date) = YEAR(GETDATE())
                     AND MONTH(order_date) = MONTH(GETDATE())) AS revenue_month,
                 (SELECT ISNULL(SUM(total_amount), 0) FROM Orders
-                    WHERE order_status <> N'Đã hủy'
+                    WHERE order_status = N'Đã giao'
                     AND YEAR(order_date) = YEAR(GETDATE())) AS revenue_year;
             """
         )
@@ -249,7 +358,7 @@ def dashboard():
                 DATEFROMPARTS(YEAR(order_date), MONTH(order_date), 1) AS month_start,
                 SUM(total_amount) AS revenue
             FROM Orders
-            WHERE order_status <> N'Đã hủy'
+            WHERE order_status = N'Đã giao'
                 AND order_date >= DATEADD(
                     MONTH, -5, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)
                 )
@@ -296,38 +405,10 @@ def products():
 def new_product():
     if request.method == "POST":
         try:
-            data = _product_form_data(request.form)
-            if not data[1]:
-                raise ValueError("Vui lòng nhập tên sản phẩm.")
-            if not any(category["category_id"] == data[0] for category in _product_categories()):
-                raise ValueError("Danh mục đã chọn không tồn tại hoặc đang bị ẩn.")
-            uploaded_image = _save_uploaded_image(
-                request.files.get("image_file"), "products", "sản phẩm"
-            )
-            if uploaded_image:
-                data = (*data[:9], uploaded_image)
+            _persist_product(request.form, request.files.get("image_file"))
         except ValueError as error:
             flash(str(error), "error")
         else:
-            conn = get_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(
-                    """--sql
-                    INSERT INTO Products (
-                        category_id, product_name, color, description, price,
-                        stock_quantity, ram, rom, charger_power
-                    )
-                    OUTPUT INSERTED.product_id
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-                    """,
-                    data[:9],
-                )
-                product_id = cursor.fetchone()[0]
-                _save_product_image(cursor, product_id, data[9])
-                conn.commit()
-            finally:
-                conn.close()
             flash("Đã thêm sản phẩm.", "success")
             return redirect(url_for("admin.products"))
 
@@ -368,35 +449,10 @@ def edit_product(product_id):
 
     if request.method == "POST":
         try:
-            data = _product_form_data(request.form)
-            if not data[1]:
-                raise ValueError("Vui lòng nhập tên sản phẩm.")
-            if not any(category["category_id"] == data[0] for category in _product_categories()):
-                raise ValueError("Danh mục đã chọn không tồn tại hoặc đang bị ẩn.")
-            uploaded_image = _save_uploaded_image(
-                request.files.get("image_file"), "products", "sản phẩm"
-            )
-            if uploaded_image:
-                data = (*data[:9], uploaded_image)
+            _persist_product(request.form, request.files.get("image_file"), product_id)
         except ValueError as error:
             flash(str(error), "error")
         else:
-            conn = get_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(
-                    """--sql
-                    UPDATE Products
-                    SET category_id = ?, product_name = ?, color = ?, description = ?,
-                        price = ?, stock_quantity = ?, ram = ?, rom = ?, charger_power = ?
-                    WHERE product_id = ?;
-                    """,
-                    (*data[:9], product_id),
-                )
-                _save_product_image(cursor, product_id, data[9])
-                conn.commit()
-            finally:
-                conn.close()
             flash("Đã cập nhật sản phẩm.", "success")
             return redirect(url_for("admin.products"))
 
@@ -630,8 +686,11 @@ def update_order_status(order_id):
     conn = get_connection()
     try:
         cursor = conn.cursor()
-        update_order_status(cursor, order_id, status)
+        transition_order(cursor, order_id, status, actor_id=g.admin_user["user_id"])
         conn.commit()
+    except OrderPermissionError:
+        conn.rollback()
+        abort(403)
     except OrderNotFoundError:
         conn.rollback()
         abort(404)
@@ -695,6 +754,24 @@ def _render_users(role, title, active_nav, role_filter="all"):
     )
 
 
+def _valid_user_fields(full_name, username, email, phone, address):
+    return (
+        bool(full_name) and len(full_name.encode("utf-16-le")) <= 200
+        and re.fullmatch(r"[A-Za-z0-9_.-]{1,50}", username)
+        and (not email or (len(email) <= 100 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)))
+        and (not phone or (re.fullmatch(r"[0-9+()\- ]{1,15}", phone)
+                           and 7 <= sum(ch.isdigit() for ch in phone) <= 15))
+        and (not address or len(address.encode("utf-16-le")) <= 510)
+    )
+
+
+def _lock_admins(cursor):
+    # Serialize permission changes and revalidate the actor inside the write transaction.
+    cursor.execute("SELECT user_id FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE role = 1 AND is_active = 1 ORDER BY user_id;")
+    if g.admin_user["user_id"] not in {row[0] for row in cursor.fetchall()}:
+        abort(403)
+
+
 @admin_bp.route("/users/new", methods=["GET", "POST"])
 def new_user():
     form_values = {
@@ -727,24 +804,7 @@ def new_user():
             flash("Vai trò người dùng không hợp lệ.", "error")
         else:
             form_values["role"] = role
-            if (
-                not full_name
-                or len(full_name) > 100
-                or not username
-                or len(username) > 50
-                or not re.fullmatch(r"[A-Za-z0-9_.-]+", username)
-                or not password
-                or (email and (
-                    len(email) > 100
-                    or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
-                ))
-                or (phone and (
-                    len(phone) > 15
-                    or not re.fullmatch(r"[0-9+()\- ]+", phone)
-                    or not 7 <= sum(character.isdigit() for character in phone) <= 15
-                ))
-                or (address and len(address) > 255)
-            ):
+            if not _valid_user_fields(full_name, username, email, phone, address) or not password:
                 flash("Vui lòng kiểm tra lại thông tin người dùng.", "error")
             elif len(password) < 8:
                 flash("Mật khẩu phải có ít nhất 8 ký tự.", "error")
@@ -752,6 +812,7 @@ def new_user():
                 conn = get_connection()
                 try:
                     cursor = conn.cursor()
+                    _lock_admins(cursor)
                     cursor.execute(
                         """--sql
                         SELECT user_id FROM Users
@@ -840,8 +901,8 @@ def edit_user(user_id):
         except ValueError:
             flash("Vai trò người dùng không hợp lệ.", "error")
         else:
-            if not full_name or not username:
-                flash("Họ tên và tên đăng nhập là bắt buộc.", "error")
+            if not _valid_user_fields(full_name, username, email, phone, address):
+                flash("Vui lòng kiểm tra lại thông tin người dùng.", "error")
             elif password and len(password) < 8:
                 flash("Mật khẩu mới phải có ít nhất 8 ký tự.", "error")
             elif user_id == g.admin_user["user_id"] and (role != 1 or not is_active):
@@ -850,12 +911,13 @@ def edit_user(user_id):
                 conn = get_connection()
                 try:
                     cursor = conn.cursor()
+                    _lock_admins(cursor)
                     cursor.execute(
-                        "SELECT user_id FROM Users WHERE username = ? AND user_id <> ?;",
-                        (username, user_id),
+                        "SELECT user_id FROM Users WHERE (username = ? OR email = ?) AND user_id <> ?;",
+                        (username, email, user_id),
                     )
                     if cursor.fetchone():
-                        flash("Tên đăng nhập đã tồn tại.", "error")
+                        flash("Tên đăng nhập hoặc email đã được sử dụng.", "error")
                     else:
                         if user["role"] == 1 and (role != 1 or not is_active):
                             cursor.execute(
@@ -878,6 +940,8 @@ def edit_user(user_id):
                             """,
                             (full_name, phone, email, address, username, role, is_active, user_id),
                         )
+                        if cursor.rowcount != 1:
+                            abort(404)
                         if password:
                             cursor.execute(
                                 "UPDATE Users SET password_hash = ? WHERE user_id = ?;",
@@ -886,6 +950,12 @@ def edit_user(user_id):
                         conn.commit()
                         flash("Đã cập nhật người dùng.", "success")
                         return redirect(url_for("admin.users"))
+                except pyodbc.IntegrityError:
+                    conn.rollback()
+                    flash("Tên đăng nhập hoặc email đã được sử dụng.", "error")
+                except Exception:
+                    conn.rollback()
+                    raise
                 finally:
                     conn.close()
 
@@ -897,6 +967,8 @@ def set_user_role(user_id):
     conn = get_connection()
     try:
         cursor = conn.cursor()
+        if request.method == "POST":
+            _lock_admins(cursor)
         cursor.execute(
             """--sql
             SELECT user_id, full_name, username, role, is_active
@@ -952,8 +1024,9 @@ def delete_user(user_id):
     conn = get_connection()
     try:
         cursor = conn.cursor()
+        _lock_admins(cursor)
         cursor.execute(
-            "SELECT user_id, role, is_active, username FROM Users WHERE user_id = ?;",
+            "SELECT user_id, role, is_active, username FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE user_id = ?;",
             (user_id,),
         )
         user = cursor.fetchone()
@@ -975,44 +1048,10 @@ def delete_user(user_id):
                 flash("Không thể xóa quản trị viên cuối cùng.", "error")
                 return redirect(url_for("admin.users"))
 
-        cursor.execute(
-            """--sql
-            SELECT COUNT(*) FROM Orders
-            WHERE user_id = ?
-                AND (order_status IS NULL OR order_status <> N'Đã hủy');
-            """,
-            (user_id,),
-        )
+        cursor.execute("SELECT COUNT(*) FROM Orders WHERE user_id = ?;", (user_id,))
         if cursor.fetchone()[0]:
             flash("Không thể xóa người dùng đã có đơn hàng.", "error")
             return redirect(url_for("admin.users"))
-
-        cursor.execute(
-            """--sql
-            SELECT COUNT(*) FROM Orders
-            WHERE user_id = ? AND order_status = N'Đã hủy';
-            """,
-            (user_id,),
-        )
-        cancelled_order_count = cursor.fetchone()[0]
-        if cancelled_order_count:
-            if not user[3].startswith("guest_"):
-                flash("Không thể xóa người dùng đã có đơn hàng.", "error")
-                return redirect(url_for("admin.users"))
-
-            cursor.execute(
-                """--sql
-                DELETE details
-                FROM OrderDetails AS details
-                JOIN Orders AS orders ON orders.order_id = details.order_id
-                WHERE orders.user_id = ? AND orders.order_status = N'Đã hủy';
-                """,
-                (user_id,),
-            )
-            cursor.execute(
-                "DELETE FROM Orders WHERE user_id = ? AND order_status = N'Đã hủy';",
-                (user_id,),
-            )
 
         cursor.execute("DELETE FROM Users WHERE user_id = ?;", (user_id,))
         conn.commit()
@@ -1060,7 +1099,7 @@ def revenue():
                 COUNT(*) AS order_count,
                 SUM(total_amount) AS revenue
             FROM Orders
-            WHERE order_status <> N'Đã hủy'
+            WHERE order_status = N'Đã giao'
                 AND order_date >= DATEADD(
                     MONTH, -11, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)
                 )
@@ -1077,7 +1116,7 @@ def revenue():
             FROM Orders AS o
             JOIN OrderDetails AS d ON d.order_id = o.order_id
             JOIN Products AS p ON p.product_id = d.product_id
-            WHERE o.order_status <> N'Đã hủy'
+            WHERE o.order_status = N'Đã giao'
                 AND o.order_date >= DATEADD(
                     MONTH, -11, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)
                 )
