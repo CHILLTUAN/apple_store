@@ -1,0 +1,439 @@
+[
+  {
+    "category": "phu-kien",
+    "name": "Bộ tiếp hợp nguồn USB-C 35W hai cổng",
+    "description": "Bộ tiếp hợp nguồn USB-C hai cổng, công suất 35W. Giá và tồn kho là dữ liệu minh họa cho đồ án, không phải giá bán chính thức.",
+    "image": "images/categories/phu_kien.png",
+    "sha256": "59afc8df706291561db4ce1bbade79c4585727d84011cb981bc6db32da4f430d",
+    "variants": [
+      {
+        "color": "Trắng",
+        "price": 1490000,
+        "stock": 10,
+        "ram": null,
+        "rom": null,
+        "charger_power": "35W"
+      }
+    ]
+  },
+  {
+    "category": "iphone",
+    "name": "iPhone 13 Pro",
+    "description": "Màn hình 6,1 inch, chip A15 Bionic. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/iphone_13_pro.webp",
+    "sha256": "c13a38eb9778d0fb1e32904466168c193f74d2bf76937be35e6de2813477bd10",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": "128GB",
+        "price": 15890000,
+        "stock": 8
+      },
+      {
+        "color": null,
+        "ram": null,
+        "rom": "256GB",
+        "price": 17690000,
+        "stock": 0
+      }
+    ]
+  },
+  {
+    "category": "iphone",
+    "name": "iPhone 14",
+    "description": "Màn hình 6,1 inch và cụm camera kép. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/iphone_14.webp",
+    "sha256": "d7dca36dcb651e7af3c99c40930eac7686de362a9c219705592876aeda4a32e5",
+    "variants": [
+      {
+        "color": "Đỏ",
+        "ram": null,
+        "rom": "128GB",
+        "price": 13990000,
+        "stock": 9
+      },
+      {
+        "color": "Đỏ",
+        "ram": null,
+        "rom": "256GB",
+        "price": 15790000,
+        "stock": 9
+      }
+    ]
+  },
+  {
+    "category": "iphone",
+    "name": "iPhone 15",
+    "description": "Dynamic Island và cổng USB-C. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/iphone_15.webp",
+    "sha256": "c8350aa0bee7e36618c797ae32df8573a08e9c11a7667af79c6f20dd0ddd52ea",
+    "variants": [
+      {
+        "color": "Xanh dương",
+        "ram": null,
+        "rom": "128GB",
+        "price": 15990000,
+        "stock": 10
+      },
+      {
+        "color": "Xanh dương",
+        "ram": null,
+        "rom": "256GB",
+        "price": 17790000,
+        "stock": 10
+      }
+    ]
+  },
+  {
+    "category": "iphone",
+    "name": "iPhone 15 Pro",
+    "description": "Chip A17 Pro và khung titan. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/iphone_15_pro.webp",
+    "sha256": "9338f8159a11478d37479dad6c61ca328215411240a484a2addff05fd51cf90d",
+    "variants": [
+      {
+        "color": "Titan tự nhiên",
+        "ram": null,
+        "rom": "128GB",
+        "price": 21990000,
+        "stock": 11
+      },
+      {
+        "color": "Titan tự nhiên",
+        "ram": null,
+        "rom": "256GB",
+        "price": 23790000,
+        "stock": 11
+      }
+    ]
+  },
+  {
+    "category": "iphone",
+    "name": "iPhone 16",
+    "description": "Chip A18 và nút Điều Khiển Camera. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/iphone_16.webp",
+    "sha256": "cd3b167bb42e728407394aa0fc29770edca418861db217af10080281c5e0b37e",
+    "variants": [
+      {
+        "color": "Xanh lưu ly",
+        "ram": null,
+        "rom": "128GB",
+        "price": 19990000,
+        "stock": 12
+      },
+      {
+        "color": "Xanh lưu ly",
+        "ram": null,
+        "rom": "256GB",
+        "price": 21790000,
+        "stock": 2
+      }
+    ]
+  },
+  {
+    "category": "ipad",
+    "name": "iPad thế hệ 9",
+    "description": "Màn hình 10,2 inch và nút Home tích hợp Touch ID. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/ipad_the_he_9.webp",
+    "sha256": "ede0b191c61d03335d41db1a002203c6840520ce3edf7a55e3f84247cbe3fb82",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": "64GB",
+        "price": 7990000,
+        "stock": 13
+      },
+      {
+        "color": null,
+        "ram": null,
+        "rom": "256GB",
+        "price": 9790000,
+        "stock": 0
+      }
+    ]
+  },
+  {
+    "category": "ipad",
+    "name": "iPad mini thế hệ 6",
+    "description": "Màn hình 8,3 inch và cổng USB-C. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/ipad_mini_the_he_6.webp",
+    "sha256": "ce474d83acd8609655552d938336a66b0c88df5fdf592cfddd18be17f1f1ca4c",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": "64GB",
+        "price": 10990000,
+        "stock": 14
+      },
+      {
+        "color": null,
+        "ram": null,
+        "rom": "256GB",
+        "price": 12790000,
+        "stock": 14
+      }
+    ]
+  },
+  {
+    "category": "ipad",
+    "name": "iPad Air thế hệ 5",
+    "description": "iPad Air 10,9 inch với chip M1. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/ipad_air_the_he_5.webp",
+    "sha256": "84d6d575d624ae3d1899f4043db4868ff689d08d66775a9aae4639bb69d58607",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": "64GB",
+        "price": 13990000,
+        "stock": 15
+      },
+      {
+        "color": null,
+        "ram": null,
+        "rom": "256GB",
+        "price": 15790000,
+        "stock": 15
+      }
+    ]
+  },
+  {
+    "category": "ipad",
+    "name": "iPad Pro 12,9 inch (2020)",
+    "description": "iPad Pro thế hệ 4 với chip A12Z Bionic. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/ipad_pro_12_9_inch_2020.webp",
+    "sha256": "7a4add4ce4abbed40fce63e7a0de79ef24cbb938d9c03b5fb262d394da02f1b3",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": "128GB",
+        "price": 17990000,
+        "stock": 16
+      },
+      {
+        "color": null,
+        "ram": null,
+        "rom": "256GB",
+        "price": 19790000,
+        "stock": 2
+      }
+    ]
+  },
+  {
+    "category": "mac",
+    "name": "MacBook Pro 13 inch M1 (2020)",
+    "description": "Bàn phím có Touch Bar và chip M1. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/macbook_pro_13_inch_m1_2020.webp",
+    "sha256": "bccb02737026bbb469dd8f5dc5df577ba635649491db70cc9a244b6ff187c3e8",
+    "variants": [
+      {
+        "color": null,
+        "ram": "8GB",
+        "rom": "256GB",
+        "price": 21990000,
+        "stock": 17
+      },
+      {
+        "color": null,
+        "ram": "8GB",
+        "rom": "512GB",
+        "price": 23790000,
+        "stock": 17
+      }
+    ]
+  },
+  {
+    "category": "mac",
+    "name": "Mac mini M4 (2024)",
+    "description": "Máy tính để bàn nhỏ gọn với chip M4. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/mac_mini_m4_2024.webp",
+    "sha256": "7d274f22788a1a9c5fe9b18653c0aa3ba33c4e371ec56c3c2d03f86d283cb1f7",
+    "variants": [
+      {
+        "color": "Bạc",
+        "ram": "16GB",
+        "rom": "256GB",
+        "price": 14990000,
+        "stock": 8
+      },
+      {
+        "color": "Bạc",
+        "ram": "16GB",
+        "rom": "512GB",
+        "price": 16790000,
+        "stock": 0
+      }
+    ]
+  },
+  {
+    "category": "mac",
+    "name": "iMac 24 inch M1 (2021)",
+    "description": "Máy tính để bàn tích hợp màn hình Retina 4.5K. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/imac_24_inch_m1_2021.webp",
+    "sha256": "8f5925178f368b95faedb81d03a21476b23fa9e887d318cc317fc753adce8ddc",
+    "variants": [
+      {
+        "color": "Xanh dương",
+        "ram": "8GB",
+        "rom": "256GB",
+        "price": 27990000,
+        "stock": 9
+      },
+      {
+        "color": "Xanh dương",
+        "ram": "8GB",
+        "rom": "512GB",
+        "price": 29790000,
+        "stock": 9
+      }
+    ]
+  },
+  {
+    "category": "watch",
+    "name": "Apple Watch Series 7",
+    "description": "Đồng hồ với màn hình Retina luôn bật. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/apple_watch_series_7.webp",
+    "sha256": "74045c642aa3bea9b9ecbe034308a84e4233fc82b14a7469ba665ef95a71f4b7",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": null,
+        "price": 7990000,
+        "stock": 10
+      }
+    ]
+  },
+  {
+    "category": "watch",
+    "name": "Apple Watch SE 2 GPS + Cellular 40 mm",
+    "description": "Vỏ nhôm 40 mm với kết nối GPS và mạng di động. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/apple_watch_se_2_gps_cellular_40_mm.webp",
+    "sha256": "2d2ddecfde79f92d01100e12f3af83d3d14775999bf49fb00e180c6d7c873866",
+    "variants": [
+      {
+        "color": "Đêm xanh thẳm",
+        "ram": null,
+        "rom": null,
+        "price": 6990000,
+        "stock": 11
+      }
+    ]
+  },
+  {
+    "category": "watch",
+    "name": "Apple Watch Ultra (2022)",
+    "description": "Vỏ titan 49 mm, GPS và kết nối di động. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/apple_watch_ultra_2022.webp",
+    "sha256": "62c9d1e871cbbd7fc217ea52c7aace7adc229a04553f53ce6e215805978d3274",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": null,
+        "price": 15990000,
+        "stock": 12
+      }
+    ]
+  },
+  {
+    "category": "airpods",
+    "name": "AirPods thế hệ 3",
+    "description": "Tai nghe dạng mở với cảm biến lực trên thân tai. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/airpods_the_he_3.webp",
+    "sha256": "02ae828d5baf2321ae93045df9ed31d58b589424008f0399b0e2a9d079697b81",
+    "variants": [
+      {
+        "color": "Trắng",
+        "ram": null,
+        "rom": null,
+        "price": 3990000,
+        "stock": 13
+      }
+    ]
+  },
+  {
+    "category": "airpods",
+    "name": "AirPods Pro thế hệ 1",
+    "description": "Tai nghe với nút tai silicone và khử tiếng ồn chủ động. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/airpods_pro_the_he_1.webp",
+    "sha256": "3ea21ab09bd43bb949952d41198ec043a37ad9ece997cd5f15ddb4503897f198",
+    "variants": [
+      {
+        "color": "Trắng",
+        "ram": null,
+        "rom": null,
+        "price": 4990000,
+        "stock": 14
+      }
+    ]
+  },
+  {
+    "category": "airpods",
+    "name": "AirPods Max (Lightning)",
+    "description": "Tai nghe chụp tai với Digital Crown và cổng Lightning. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/airpods_max_lightning.webp",
+    "sha256": "68731e70d310058ae8aeec3a4fdbecd1b4efc3362d5be03e4ca63ded3c99051a",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": null,
+        "price": 11990000,
+        "stock": 15
+      }
+    ]
+  },
+  {
+    "category": "phu-kien",
+    "name": "Apple Pencil thế hệ 1",
+    "description": "Bút cảm ứng hỗ trợ lực nhấn và độ nghiêng trên iPad tương thích. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/apple_pencil_the_he_1.webp",
+    "sha256": "8afc0b4a7eeb04b7941ba22b7d9134abf2dc357bbeb5d811511e3a69a7f96b0b",
+    "variants": [
+      {
+        "color": "Trắng",
+        "ram": null,
+        "rom": null,
+        "price": 2290000,
+        "stock": 16
+      }
+    ]
+  },
+  {
+    "category": "phu-kien",
+    "name": "Magic Mouse 2",
+    "description": "Chuột không dây với mặt cảm ứng Multi-Touch. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/magic_mouse_2.webp",
+    "sha256": "048a8875502a2b5516f8fdc4aacc4590151c55efdfeeaf87dc470a6414be7b67",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": null,
+        "price": 1890000,
+        "stock": 17
+      }
+    ]
+  },
+  {
+    "category": "phu-kien",
+    "name": "Magic Keyboard (Lightning, 2015)",
+    "description": "Bàn phím không dây cho Mac, sạc qua cổng Lightning. Giá minh họa cho đồ án.",
+    "image": "images/demo_catalog/magic_keyboard_lightning_2015.webp",
+    "sha256": "be6e2ddc16b5836fde44287395b4be4ed46de5bfb13c1a8426912d56cd4ee168",
+    "variants": [
+      {
+        "color": null,
+        "ram": null,
+        "rom": null,
+        "price": 2490000,
+        "stock": 8
+      }
+    ]
+  }
+]

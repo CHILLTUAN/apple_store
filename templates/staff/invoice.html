@@ -1,19 +1,128 @@
 {% extends "staff/base.html" %}
+{% from "staff/_macros.html" import staff_icon, status_badge %}
 {% block staff_content %}
-<div class="page-heading invoice-page-heading">
-  <div><p class="eyebrow"><a href="{{ url_for('sales.orders') }}">ĐƠN HÀNG</a> / HÓA ĐƠN</p><h1>Hóa đơn #{{ order.order_id }}</h1><p class="page-subtitle">Ngày đặt {{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</p></div>
-  <button class="button button-dark no-print" type="button" onclick="window.print()">In / Lưu hóa đơn</button>
-</div>
-<section class="panel invoice-panel">
-  <div class="invoice-brand"><strong>Apple Store</strong><span>HÓA ĐƠN BÁN HÀNG</span></div>
-  <div class="invoice-info">
-    <div><h2>Thông tin khách hàng</h2><p><strong>{{ order.full_name }}</strong></p><p>{{ order.phone or "Chưa có số điện thoại" }}</p><p>{{ order.email or "" }}</p><p>{{ order.shipping_address }}</p></div>
-    <div><h2>Thông tin đơn hàng</h2><p>Mã đơn: <strong>#{{ order.order_id }}</strong></p><p>Trạng thái: {{ order.order_status }}</p><p>Thanh toán: {{ order.payment_method or "—" }} · {{ order.payment_status or "—" }}</p></div>
+<div class="page-heading invoice-page-heading no-print">
+  <div>
+    <p class="eyebrow"><a href="{{ url_for('sales.orders') }}">ĐƠN HÀNG</a> / CHI TIẾT &amp; HÓA ĐƠN</p>
+    <div class="heading-with-badge">
+      <h1>Hóa đơn #{{ order.order_id }}</h1>
+      {{ status_badge(order.order_status) }}
+    </div>
+    <p class="page-subtitle">Ngày đặt {{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</p>
   </div>
-  <div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>Đơn giá</th><th>Số lượng</th><th>Thành tiền</th></tr></thead><tbody>
-    {% for item in items %}<tr><td><strong>{{ item.product_name }}</strong><small class="table-subtext">{{ item.color or "" }}{% if item.engraving_text %} · Khắc: {{ item.engraving_text }}{% endif %}</small></td><td>{{ item.unit_price|vnd }}</td><td>{{ item.quantity }}</td><td class="strong">{{ item.line_total|vnd }}</td></tr>{% endfor %}
-  </tbody></table></div>
-  <div class="invoice-total"><p>Phí vận chuyển <strong>{{ (order.shipping_fee or 0)|vnd }}</strong></p><p class="invoice-grand-total">Tổng thanh toán <strong>{{ order.total_amount|vnd }}</strong></p></div>
-  {% if order.note %}<p class="invoice-note"><strong>Ghi chú:</strong> {{ order.note }}</p>{% endif %}
+  <div class="page-actions">
+    <a class="button button-light" href="{{ url_for('sales.orders') }}">← Quay lại đơn hàng</a>
+    <button class="button button-primary" type="button" onclick="window.print()">
+      {{ staff_icon('print') }}
+      <span>In / Lưu hóa đơn</span>
+    </button>
+  </div>
+</div>
+
+<section class="panel invoice-panel" aria-label="Chi tiết đơn hàng và hóa đơn">
+  <div class="invoice-brand">
+    <div>
+      <strong>Apple Store</strong>
+      <small class="invoice-brand-sub">Hệ thống quản lý bán hàng</small>
+    </div>
+    <div class="invoice-doc-meta">
+      <span class="invoice-doc-title">HÓA ĐƠN BÁN HÀNG</span>
+      <span class="invoice-doc-id">Mã đơn #{{ order.order_id }}</span>
+      <span class="invoice-doc-date">{{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</span>
+    </div>
+  </div>
+
+  <div class="invoice-info">
+    <div class="invoice-info-card">
+      <h2>Thông tin khách hàng &amp; giao nhận</h2>
+      <dl class="invoice-dl">
+        <div>
+          <dt>Khách hàng</dt>
+          <dd><strong>{{ order.full_name }}</strong></dd>
+        </div>
+        <div>
+          <dt>Số điện thoại</dt>
+          <dd>{{ order.phone or "Chưa có số điện thoại" }}</dd>
+        </div>
+        {% if order.email %}
+        <div>
+          <dt>Email</dt>
+          <dd>{{ order.email }}</dd>
+        </div>
+        {% endif %}
+        <div>
+          <dt>Địa chỉ giao hàng</dt>
+          <dd>{{ order.shipping_address }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="invoice-info-card">
+      <h2>Thanh toán &amp; xử lý đơn</h2>
+      <dl class="invoice-dl">
+        <div>
+          <dt>Mã đơn hàng</dt>
+          <dd><strong class="mono-id">#{{ order.order_id }}</strong></dd>
+        </div>
+        <div>
+          <dt>Trạng thái đơn</dt>
+          <dd>{{ status_badge(order.order_status) }}</dd>
+        </div>
+        <div>
+          <dt>Phương thức thanh toán</dt>
+          <dd>{{ order.payment_method or "—" }}</dd>
+        </div>
+        <div>
+          <dt>Trạng thái thanh toán</dt>
+          <dd>{{ order.payment_status or "—" }}</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+
+  <div class="table-wrap invoice-table-wrap">
+    <table class="invoice-items-table">
+      <thead>
+        <tr>
+          <th>Sản phẩm</th>
+          <th class="num-col">Đơn giá</th>
+          <th class="num-col">Số lượng</th>
+          <th class="num-col">Thành tiền</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>
+            <strong>{{ item.product_name }}</strong>
+            {% if item.color or item.engraving_text %}
+            <small class="table-subtext">
+              {{ item.color or "" }}{% if item.color and item.engraving_text %} · {% endif %}{% if item.engraving_text %}Khắc laser: {{ item.engraving_text }}{% endif %}
+            </small>
+            {% endif %}
+          </td>
+          <td class="num-col">{{ item.unit_price|vnd }}</td>
+          <td class="num-col">{{ item.quantity }}</td>
+          <td class="num-col strong">{{ item.line_total|vnd }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="invoice-summary-row">
+    <div class="invoice-note-box">
+      {% if order.note %}
+      <h3>Ghi chú đơn hàng</h3>
+      <p class="invoice-note">{{ order.note }}</p>
+      {% endif %}
+    </div>
+    <div class="invoice-total">
+      <p><span>Phí vận chuyển</span> <strong>{{ (order.shipping_fee or 0)|vnd }}</strong></p>
+      <p class="invoice-grand-total"><span>Tổng giá trị đơn</span> <strong>{{ order.total_amount|vnd }}</strong></p>
+    </div>
+  </div>
+
+  <p class="invoice-thanks">Cảm ơn quý khách đã mua sắm tại Apple Store.</p>
 </section>
 {% endblock %}

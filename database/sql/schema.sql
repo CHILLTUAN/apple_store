@@ -2,7 +2,7 @@ CREATE TABLE Users (
     user_id INT IDENTITY(1, 1) PRIMARY KEY,
     full_name NVARCHAR(100) NOT NULL,
     phone VARCHAR(15),
-    email VARCHAR(100) UNIQUE,
+    email VARCHAR(100),
     address NVARCHAR(255),
     username VARCHAR(50) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
@@ -10,6 +10,9 @@ CREATE TABLE Users (
     is_active BIT DEFAULT 1,
     created_at DATETIME DEFAULT GETDATE()
 )
+GO
+
+CREATE UNIQUE INDEX UX_Users_email_present ON Users(email) WHERE email IS NOT NULL
 GO
 
 CREATE TABLE Categories (
@@ -39,8 +42,8 @@ CREATE TABLE Products (
     product_name NVARCHAR(200) NOT NULL,
     color NVARCHAR(50),
     description NVARCHAR(MAX),
-    price DECIMAL(18, 2) NOT NULL,
-    stock_quantity INT NOT NULL DEFAULT 0,
+    price DECIMAL(18, 2) NOT NULL CONSTRAINT CK_Products_price CHECK (price >= 0),
+    stock_quantity INT NOT NULL DEFAULT 0 CONSTRAINT CK_Products_stock CHECK (stock_quantity >= 0),
     is_active BIT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT GETDATE(),
     ram VARCHAR(20),
@@ -75,11 +78,15 @@ CREATE TABLE Orders (
     shipping_fee DECIMAL(18, 2) DEFAULT 0,
     order_status NVARCHAR(50) DEFAULT N'Chờ duyệt',
     note NVARCHAR(MAX),
+    checkout_key CHAR(32) NULL,
     stock_committed BIT NOT NULL CONSTRAINT DF_Orders_stock_committed DEFAULT 1,
 
     FOREIGN KEY (user_id)
         REFERENCES Users(user_id)
 )
+GO
+
+CREATE UNIQUE INDEX UX_Orders_checkout_key ON Orders(checkout_key) WHERE checkout_key IS NOT NULL
 GO
 
 CREATE TABLE CustomerNotifications (
@@ -105,8 +112,8 @@ GO
 CREATE TABLE OrderDetails (
     order_id INT NOT NULL,
     product_id INT NOT NULL,
-    quantity INT NOT NULL,
-    unit_price DECIMAL(18, 2) NOT NULL,
+    quantity INT NOT NULL CONSTRAINT CK_OrderDetails_quantity CHECK (quantity > 0),
+    unit_price DECIMAL(18, 2) NOT NULL CONSTRAINT CK_OrderDetails_price CHECK (unit_price >= 0),
     engraving_text NVARCHAR(30) NULL,
 
     PRIMARY KEY(order_id, product_id),

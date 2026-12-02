@@ -1,18 +1,145 @@
 {% extends "staff/base.html" %}
+{% from "staff/_macros.html" import staff_icon, status_badge %}
 {% block staff_content %}
-<div class="page-heading"><div><p class="eyebrow">APPLE STORE · BÁN HÀNG</p><h1>Tổng quan</h1><p class="page-subtitle">Xin chào {{ g.sales_staff.full_name }}, đây là tình hình kinh doanh hiện tại.</p></div></div>
-<section class="stat-grid">
-  <article class="stat-card"><div class="stat-card-top">Đơn chờ duyệt<span class="stat-icon">▤</span></div><strong>{{ stats.pending_orders }}</strong><small>Đơn cần được xử lý</small></article>
-  <article class="stat-card"><div class="stat-card-top">Đơn hôm nay<span class="stat-icon">▣</span></div><strong>{{ stats.orders_today }}</strong><small>Không bao gồm đơn đã hủy</small></article>
-  <article class="stat-card"><div class="stat-card-top">Doanh thu hôm nay<span class="stat-icon">₫</span></div><strong>{{ stats.revenue_today|vnd }}</strong><small>Đơn hàng không bị hủy</small></article>
-  <article class="stat-card"><div class="stat-card-top">Doanh thu tháng này<span class="stat-icon">↗</span></div><strong>{{ stats.revenue_month|vnd }}</strong><small>Tính từ đầu tháng</small></article>
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">APPLE STORE · BÁN HÀNG</p>
+    <h1>Tổng quan</h1>
+    <p class="page-subtitle">Xin chào {{ g.sales_staff.full_name }}, đây là tình hình kinh doanh hiện tại.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button button-light" href="{{ url_for('sales.new_product') }}">＋ Thêm sản phẩm</a>
+    <a class="button button-primary" href="{{ url_for('sales.orders') }}">Xử lý đơn hàng</a>
+  </div>
+</div>
+
+<section class="stat-grid" aria-label="Số liệu kinh doanh hiện tại">
+  <article class="stat-card {{ 'stat-card-priority' if stats.pending_orders > 0 }}">
+    <div class="stat-card-top">
+      <span>Đơn chờ duyệt</span>
+      <span class="stat-icon">{{ staff_icon('orders') }}</span>
+    </div>
+    <strong>{{ stats.pending_orders }}</strong>
+    <div class="stat-card-foot">
+      <small>Đơn cần được xử lý</small>
+      {% if stats.pending_orders > 0 %}
+      <a class="text-link" href="{{ url_for('sales.orders') }}">Duyệt ngay →</a>
+      {% endif %}
+    </div>
+  </article>
+
+  <article class="stat-card">
+    <div class="stat-card-top">
+      <span>Đơn hôm nay</span>
+      <span class="stat-icon">{{ staff_icon('products') }}</span>
+    </div>
+    <strong>{{ stats.orders_today }}</strong>
+    <div class="stat-card-foot">
+      <small>Không bao gồm đơn đã hủy</small>
+    </div>
+  </article>
+
+  <article class="stat-card">
+    <div class="stat-card-top">
+      <span>Doanh thu hôm nay</span>
+      <span class="stat-icon stat-icon-text">₫</span>
+    </div>
+    <strong>{{ stats.revenue_today|vnd }}</strong>
+    <div class="stat-card-foot">
+      <small>Chỉ đơn đã giao · theo ngày đặt</small>
+    </div>
+  </article>
+
+  <article class="stat-card">
+    <div class="stat-card-top">
+      <span>Doanh thu tháng này</span>
+      <span class="stat-icon">{{ staff_icon('reports') }}</span>
+    </div>
+    <strong>{{ stats.revenue_month|vnd }}</strong>
+    <div class="stat-card-foot">
+      <small>Chỉ đơn đã giao · theo ngày đặt từ đầu tháng</small>
+      <a class="text-link" href="{{ url_for('sales.reports') }}">Báo cáo →</a>
+    </div>
+  </article>
 </section>
+
+<section class="quick-actions-grid" aria-label="Tác vụ thường dùng">
+  <a class="quick-action-card" href="{{ url_for('sales.orders') }}">
+    <span class="quick-action-icon">{{ staff_icon('orders') }}</span>
+    <span class="quick-action-copy">
+      <strong>Duyệt đơn &amp; Hóa đơn</strong>
+      <small>Xác nhận, giao hàng và in hóa đơn</small>
+    </span>
+    <span class="quick-action-arrow" aria-hidden="true">→</span>
+  </a>
+  <a class="quick-action-card" href="{{ url_for('sales.products') }}">
+    <span class="quick-action-icon">{{ staff_icon('products') }}</span>
+    <span class="quick-action-copy">
+      <strong>Kho sản phẩm</strong>
+      <small>Cập nhật giá, tồn kho, ẩn/hiện</small>
+    </span>
+    <span class="quick-action-arrow" aria-hidden="true">→</span>
+  </a>
+  <a class="quick-action-card" href="{{ url_for('sales.categories') }}">
+    <span class="quick-action-icon">{{ staff_icon('categories') }}</span>
+    <span class="quick-action-copy">
+      <strong>Quản lý danh mục</strong>
+      <small>Sắp xếp nhóm sản phẩm cửa hàng</small>
+    </span>
+    <span class="quick-action-arrow" aria-hidden="true">→</span>
+  </a>
+  <a class="quick-action-card" href="{{ url_for('sales.reports') }}">
+    <span class="quick-action-icon">{{ staff_icon('reports') }}</span>
+    <span class="quick-action-copy">
+      <strong>Báo cáo bán hàng</strong>
+      <small>Thống kê doanh số theo thời gian</small>
+    </span>
+    <span class="quick-action-arrow" aria-hidden="true">→</span>
+  </a>
+</section>
+
 <section class="panel">
-  <div class="panel-heading"><div><h2>Đơn hàng gần đây</h2><p>8 đơn hàng mới nhất</p></div><a class="text-link" href="{{ url_for('sales.orders') }}">Xem tất cả →</a></div>
+  <div class="panel-heading">
+    <div>
+      <h2>Đơn hàng gần đây</h2>
+      <p>8 đơn hàng mới nhất không bao gồm đơn đã hủy</p>
+    </div>
+    <a class="text-link" href="{{ url_for('sales.orders') }}">Xem tất cả →</a>
+  </div>
   {% if recent_orders %}
-  <div class="table-wrap"><table><thead><tr><th>Mã đơn / Ngày</th><th>Khách hàng</th><th>Tổng tiền</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-    {% for order in recent_orders %}<tr><td><strong>#{{ order.order_id }}</strong><small class="table-subtext">{{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</small></td><td>{{ order.full_name }}</td><td class="strong">{{ order.total_amount|vnd }}</td><td>{{ order.order_status }}</td><td><a class="button button-small button-light" href="{{ url_for('sales.order_invoice', order_id=order.order_id) }}">Hóa đơn</a></td></tr>{% endfor %}
-  </tbody></table></div>
-  {% else %}<div class="empty-state">Chưa có đơn hàng.</div>{% endif %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Mã đơn / Ngày</th>
+          <th>Khách hàng</th>
+          <th>Tổng tiền</th>
+          <th>Trạng thái</th>
+          <th class="col-actions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in recent_orders %}
+        <tr class="{{ 'row-attention' if order.order_status == 'Chờ duyệt' }}">
+          <td>
+            <strong class="mono-id">#{{ order.order_id }}</strong>
+            <small class="table-subtext">{{ order.order_date.strftime("%d/%m/%Y %H:%M") if order.order_date else "—" }}</small>
+          </td>
+          <td class="strong">{{ order.full_name }}</td>
+          <td class="strong">{{ order.total_amount|vnd }}</td>
+          <td>{{ status_badge(order.order_status) }}</td>
+          <td class="col-actions">
+            <a class="button button-small button-light" href="{{ url_for('sales.order_invoice', order_id=order.order_id) }}">
+              Chi tiết / Hóa đơn
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">Chưa có đơn hàng.</div>
+  {% endif %}
 </section>
 {% endblock %}

@@ -24,6 +24,9 @@ class CheckoutCursor:
         self.description = []
         self.rowcount = 0
         self.executions = []
+        self.cart_product = (5, "iPad", "iPad")
+        self.previous_order = None
+        self.products = [(10, "MacBook", "Bạc", 1000, 5)]
 
     def execute(self, query, params=()):
         self.executions.append((query, params))
@@ -32,16 +35,21 @@ class CheckoutCursor:
         self.description = []
         self.rowcount = 0
 
-        if "WITH (UPDLOCK, ROWLOCK)" in query:
+        if "SELECT user_id FROM Users WITH" in query:
+            self.row = (CUSTOMER[0],)
+        elif "AS stock_quantity, p.product_name, c.category_name" in query:
+            self.row = self.cart_product
+        elif "FROM Products AS p" in query and "p.price" in query:
             self.description = [
                 ("product_id",),
                 ("product_name",),
                 ("color",),
                 ("price",),
                 ("stock_quantity",),
-                ("reserved_quantity",),
             ]
-            self.rows = [(10, "MacBook", "Bạc", 1000, 5, 0)]
+            self.rows = self.products
+        elif "FROM Orders WHERE checkout_key = ?" in query:
+            self.row = self.previous_order
         elif "COUNT(*)" in query and "FROM CustomerNotifications" in query:
             self.row = (0,)
         elif "SELECT user_id, full_name, password_hash, role, is_active" in query:
@@ -151,6 +159,7 @@ class CustomerCheckoutTests(unittest.TestCase):
         self.addCleanup(self.notification_connection_patch.stop)
         with self.client.session_transaction() as current_session:
             current_session["csrf_token"] = "checkout-test-token"
+            current_session["checkout_key"] = "0" * 32
             current_session["cart"] = {"10": 1}
             current_session["cart_engraving"] = {"10": "For Linh"}
             current_session["customer_user_id"] = CUSTOMER[0]
@@ -161,6 +170,9 @@ class CustomerCheckoutTests(unittest.TestCase):
             data={
                 "csrf_token": "checkout-test-token",
                 "shipping_address": "Test address",
+                "quote": store_app.order_receipt_serializer.dumps({
+                    "checkout_key": "0" * 32, "prices": {"10": "1000"}
+                }),
                 "payment_method": "momo_installment",
                 "installment_months": "24",
                 "trade_in_requested": "on",
@@ -237,6 +249,110 @@ class CustomerCheckoutTests(unittest.TestCase):
         self.assertIn(b"window.print()", receipt.data)
         self.assertIn(b"window.location.replace", receipt.data)
         self.assertIn(b"Test address", receipt.data)
+
+    def post_order(self, prices=None):
+        return self.client.post("/checkout", data={
+            "csrf_token": "checkout-test-token",
+            "shipping_address": "Test address",
+            "payment_method": "cod",
+            "quote": store_app.order_receipt_serializer.dumps({
+                "checkout_key": "0" * 32, "prices": prices or {"10": "1000"}
+            }),
+            "total": "1",
+        })
+
+    def test_replay_uses_original_order_without_writing(self):
+        self.connection.test_cursor.previous_order = (31,)
+        response = self.post_order()
+        self.assertIn("/orders/31/confirmation/", response.location)
+        sql = [q for q, _ in self.connection.test_cursor.executions]
+        self.assertFalse(any("INSERT INTO" in q or "UPDATE Users" in q for q in sql))
+
+    def test_one_notification_for_two_lines_with_database_prices(self):
+        self.connection.test_cursor.products.append((11, "MacBook", "Xanh", 2000, 2))
+        with self.client.session_transaction() as current:
+            current["cart"] = {"10": 1, "11": 2}
+        response = self.post_order({"10": "1000", "11": "2000"})
+        self.assertEqual(response.status_code, 302)
+        writes = self.connection.test_cursor.executions
+        self.assertEqual(sum("INSERT INTO CustomerNotifications" in q for q, _ in writes), 1)
+        self.assertEqual(sum("INSERT INTO OrderDetails" in q for q, _ in writes), 2)
+        total = next(args[1] for q, args in writes if "INSERT INTO Orders" in q)
+        self.assertEqual(total, 5000)
+
+    def test_reservation_exhausted_after_review_rolls_back_without_order(self):
+        self.connection.test_cursor.products = [(10, "MacBook", "Bạc", 1000, 0)]
+        self.assertEqual(self.post_order().status_code, 409)
+        self.assertTrue(self.connection.rolled_back)
+        self.assertFalse(self.connection.committed)
+
+    def test_unlisted_product_stays_in_bag_until_removed_by_customer(self):
+        with patch.object(store_app, "_cart_items", return_value=[]):
+            response = self.client.get("/cart")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(b'action="/cart/items/10/remove"', response.data)
+            self.assertNotIn(b'class="buy-product-button checkout-link"', response.data)
+            self.assertEqual(self.client.get("/checkout").location, "/cart")
+        with self.client.session_transaction() as current:
+            self.assertEqual(current["cart"], {"10": 1})
+            self.assertEqual(current["cart_engraving"], {"10": "For Linh"})
+
+    def test_changed_price_requires_confirmation_and_keeps_cart(self):
+        response = self.post_order({"10": "900"})
+        self.assertEqual(response.location, "/checkout")
+        self.assertFalse(self.connection.committed)
+        self.assertFalse(any("INSERT INTO Orders" in sql for sql, _ in self.connection.test_cursor.executions))
+        with self.client.session_transaction() as current:
+            self.assertEqual(current["cart"], {"10": 1})
+
+    def test_order_notification_failure_rolls_back_and_keeps_cart(self):
+        with patch.object(store_app, "create_order_notification", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.post_order()
+        self.assertTrue(self.connection.rolled_back)
+        self.assertFalse(self.connection.committed)
+        with self.client.session_transaction() as current:
+            self.assertIn("cart", current)
+
+    def test_receipt_and_detail_scope_header_to_current_user(self):
+        receipt = store_app.order_receipt_serializer.dumps({"order_id": 31})
+        for url in (f"/orders/31/confirmation/{receipt}", "/account/orders/31"):
+            self.client.get(url)
+            query, params = next((sql, args) for sql, args in reversed(self.connection.test_cursor.executions)
+                                 if "FROM Orders AS o" in sql and "JOIN Users AS u" in sql)
+            self.assertIn("AND o.user_id = ?", query)
+            self.assertEqual(params, (31, CUSTOMER[0]))
+        with self.client.session_transaction() as current:
+            current.pop("customer_user_id")
+        self.assertEqual(self.client.get(f"/orders/31/confirmation/{receipt}").location, "/login")
+
+    def test_engraved_line_accepts_remaining_units_and_rejects_overstock(self):
+        def add(quantity, text):
+            return self.client.post("/cart/items/10", data={
+                "csrf_token": "checkout-test-token", "quantity": quantity, "engraving_text": text
+            })
+        self.assertEqual(add(4, "For Linh").location, "/cart")
+        self.assertEqual(add(1, "For Linh").location, "/products/10")
+        with self.client.session_transaction() as current:
+            self.assertEqual(current["cart"], {"10": 5})
+            self.assertEqual(current["cart_engraving"], {"10": "For Linh"})
+
+    def test_new_engraving_cannot_overwrite_an_existing_line(self):
+        response = self.client.post("/cart/items/10", data={
+            "csrf_token": "checkout-test-token", "quantity": "1", "engraving_text": "New text"
+        })
+        self.assertEqual(response.location, "/cart")
+        with self.client.session_transaction() as current:
+            self.assertEqual(current["cart"], {"10": 1})
+            self.assertEqual(current["cart_engraving"], {"10": "For Linh"})
+
+    def test_invalid_add_quantity_never_opens_database(self):
+        with patch.object(store_app, "get_connection", side_effect=AssertionError):
+            for quantity in ("0", "-2", "1.5", "invalid"):
+                response = self.client.post("/cart/items/10", data={
+                    "csrf_token": "checkout-test-token", "quantity": quantity
+                })
+                self.assertEqual(response.status_code, 400)
 
     def test_customer_login_redirects_back_to_product_and_confirms_success(self):
         response = self.client.post(

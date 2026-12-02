@@ -20,6 +20,7 @@ PRODUCT_COLUMNS = (
     "category_name",
     "slug",
     "image_url",
+    "available",
 )
 
 VARIANT_COLUMNS = (
@@ -40,7 +41,7 @@ class ProductDetailCursor:
         self.rows = []
 
     def execute(self, query, params=()):
-        if "SELECT p.*, c.category_name" in query:
+        if "SELECT p.*," in query:
             self.description = [(column,) for column in PRODUCT_COLUMNS]
             product_id = 4 if "AND p.category_id = ?" in query else 8
             rom = "512GB" if product_id == 4 else "1TB"
@@ -63,6 +64,7 @@ class ProductDetailCursor:
                 "Mac",
                 "mac",
                 None,
+                stock,
             )]
         else:
             self.description = [(column,) for column in VARIANT_COLUMNS]

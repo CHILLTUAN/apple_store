@@ -1,14 +1,14 @@
 {% extends "admin/base.html" %}
 {% block admin_content %}
-<div class="page-heading"><div><p class="eyebrow"><a href="{{ url_for('admin.users') }}">NGƯỜI DÙNG</a> / {{ "CHỈNH SỬA" if user else "THÊM MỚI" }}</p><h1>{{ title }}</h1><p class="page-subtitle">Mật khẩu luôn được lưu dưới dạng băm, không lưu văn bản thuần.</p></div></div>
+<div class="page-heading"><div><p class="eyebrow"><a href="{{ url_for('admin.users') }}">NGƯỜI DÙNG</a> / {{ "CHỈNH SỬA" if user else "THÊM MỚI" }}</p><h1>{{ title }}</h1><p class="page-subtitle">Thông tin tài khoản và quyền truy cập. Mật khẩu được lưu dưới dạng băm.</p></div></div>
 <form class="panel form-panel" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="form-grid">
     <label class="field">Họ và tên<input name="full_name" required maxlength="100" value="{{ user.full_name if user else form_values.full_name }}"></label>
     <label class="field">Tên đăng nhập<input name="username" required maxlength="50" value="{{ user.username if user else form_values.username }}"></label>
-    <label class="field">Email<input type="email" name="email" maxlength="100" value="{{ user.email if user else form_values.email }}"></label>
-    <label class="field">Số điện thoại<input name="phone" maxlength="15" value="{{ user.phone if user else form_values.phone }}"></label>
-    <label class="field field-wide">Địa chỉ<input name="address" maxlength="255" value="{{ user.address if user else form_values.address }}"></label>
+    <label class="field">Email<input type="email" name="email" maxlength="100" value="{{ (user.email or "") if user else form_values.email }}"></label>
+    <label class="field">Số điện thoại<input name="phone" maxlength="15" value="{{ (user.phone or "") if user else form_values.phone }}"></label>
+    <label class="field field-wide">Địa chỉ<input name="address" maxlength="255" value="{{ (user.address or "") if user else form_values.address }}"></label>
     <label class="field">{{ "Mật khẩu mới (để trống nếu không đổi)" if user else "Mật khẩu" }}
       <span class="password-input-wrap">
         <input id="user-password" type="password" name="password" {% if not user %}required{% endif %} minlength="8" autocomplete="new-password">

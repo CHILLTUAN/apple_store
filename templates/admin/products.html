@@ -4,7 +4,7 @@
   <div>
     <p class="eyebrow">QUẢN LÝ CỬA HÀNG</p>
     <h1>Sản phẩm</h1>
-    <p class="page-subtitle">Danh sách sản phẩm và số lượng tồn kho.</p>
+    <p class="page-subtitle">Danh sách sản phẩm và tồn kho vật lý. Quyền quản trị chỉ xem; nhân viên phụ trách cập nhật.</p>
   </div>
 </div>
 <section class="panel">
@@ -17,14 +17,15 @@
       <form class="inline-search" method="get">
         <input type="search" name="q" value="{{ search }}" placeholder="Tìm theo tên sản phẩm" aria-label="Tìm sản phẩm">
         <button class="button button-light" type="submit">Tìm</button>
+        {% if search %}<a class="button button-light" href="{{ url_for('admin.products') }}">Đặt lại</a>{% endif %}
       </form>
     </div>
   </div>
   {% if products %}
-  <div class="table-wrap">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Bảng dữ liệu có thể cuộn ngang">
     <table>
       <thead>
-        <tr><th>Sản phẩm</th><th>Số lượng tồn kho</th></tr>
+        <tr><th>Sản phẩm</th><th>Số lượng tồn kho vật lý</th></tr>
       </thead>
       <tbody>
         {% for product in products %}
@@ -39,7 +40,7 @@
               <strong>{{ product.product_name }}</strong>
             </div>
           </td>
-          <td>{{ product.stock_quantity }}</td>
+          <td><span class="stock-value {{ 'stock-empty' if product.stock_quantity == 0 }}">{{ product.stock_quantity }}</span></td>
         </tr>
         {% endfor %}
       </tbody>

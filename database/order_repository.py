@@ -5,6 +5,10 @@ class OrderNotFoundError(LookupError):
     pass
 
 
+class OrderPermissionError(PermissionError):
+    pass
+
+
 class OrderStatusTransitionError(ValueError):
     pass
 
@@ -48,7 +52,15 @@ def _notify_status_transition(cursor, user_id, order_id, status):
         )
 
 
-def update_order_status(cursor, order_id, new_status):
+def update_order_status(cursor, order_id, new_status, *, actor_id, expected_status=None):
+    # Keep the operator's verified role stable until this transaction commits.
+    cursor.execute(
+        "SELECT user_id FROM Users WITH (HOLDLOCK) WHERE user_id = ? AND role = 2 AND is_active = 1;",
+        (actor_id,),
+    )
+    if not cursor.fetchone():
+        raise OrderPermissionError
+
     cursor.execute(
         "SELECT product_id FROM OrderDetails WHERE order_id = ? ORDER BY product_id;",
         (order_id,),
@@ -80,12 +92,19 @@ def update_order_status(cursor, order_id, new_status):
         raise OrderNotFoundError
 
     current_status, stock_committed, user_id = order
+    if current_status not in ORDER_TRANSITIONS:
+        raise OrderStatusTransitionError("Trạng thái hiện tại của đơn không hợp lệ.")
     if current_status == new_status:
         return
+    if expected_status is not None and expected_status != current_status:
+        raise OrderStatusTransitionError("Đơn đã được cập nhật. Vui lòng xem lại trạng thái hiện tại.")
     if new_status not in ORDER_TRANSITIONS.get(current_status, ()):
         raise OrderStatusTransitionError(
             "Trạng thái đơn hàng không thể chuyển theo bước này."
         )
+
+    if new_status != "Đã hủy" and not product_ids:
+        raise OrderStatusTransitionError("Đơn hàng không có sản phẩm.")
 
     if new_status == "Đã hủy":
         if stock_committed:
@@ -94,6 +113,8 @@ def update_order_status(cursor, order_id, new_status):
                 (order_id,),
             )
             for product_id, quantity in cursor.fetchall():
+                if quantity <= 0:
+                    raise OrderStatusTransitionError("Số lượng trong đơn không hợp lệ.")
                 cursor.execute(
                     """--sql
                     UPDATE Products
@@ -136,6 +157,8 @@ def update_order_status(cursor, order_id, new_status):
             (order_id,),
         )
         for product_id, quantity in cursor.fetchall():
+            if quantity <= 0:
+                raise OrderStatusTransitionError("Số lượng trong đơn không hợp lệ.")
             cursor.execute(
                 """--sql
                 UPDATE Products

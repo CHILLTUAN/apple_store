@@ -17,6 +17,7 @@ from flask import (
 from database.connection import get_connection
 from database.order_repository import (
     OrderNotFoundError,
+    OrderPermissionError,
     ORDER_STATUS_OPTIONS,
     OrderStatusTransitionError,
     update_order_status,
@@ -31,10 +32,8 @@ from routes.admin import (
     _categories,
     ORDER_STATUSES,
     _product_categories,
-    _product_form_data,
+    _persist_product,
     _save_category,
-    _save_uploaded_image,
-    _save_product_image,
 )
 
 
@@ -74,7 +73,7 @@ def load_sales_staff():
     }
     session.setdefault("csrf_token", secrets.token_urlsafe(32))
     if request.method == "POST" and not hmac.compare_digest(
-        session["csrf_token"], request.form.get("csrf_token", "")
+        session["csrf_token"].encode(), request.form.get("csrf_token", "").encode()
     ):
         abort(400, description="Yêu cầu không hợp lệ hoặc đã hết hạn.")
 
@@ -121,11 +120,11 @@ def dashboard():
                     AND CAST(order_date AS DATE) = CAST(GETDATE() AS DATE))
                     AS orders_today,
                 (SELECT ISNULL(SUM(total_amount), 0) FROM Orders
-                    WHERE order_status <> N'Đã hủy'
+                    WHERE order_status = N'Đã giao'
                     AND CAST(order_date AS DATE) = CAST(GETDATE() AS DATE))
                     AS revenue_today,
                 (SELECT ISNULL(SUM(total_amount), 0) FROM Orders
-                    WHERE order_status <> N'Đã hủy'
+                    WHERE order_status = N'Đã giao'
                     AND YEAR(order_date) = YEAR(GETDATE())
                     AND MONTH(order_date) = MONTH(GETDATE()))
                     AS revenue_month;
@@ -173,7 +172,7 @@ def orders():
                 OR CONVERT(NVARCHAR(20), o.order_id) LIKE N'%' + ? + N'%')
                 AND o.order_status <> N'Đã hủy'
                 AND (? = N'' OR o.order_date >= CAST(? AS DATE))
-                AND (? = N'' OR o.order_date < DATEADD(DAY, 1, CAST(? AS DATE)))
+                AND (? = N'' OR CAST(o.order_date AS DATE) <= CAST(? AS DATE))
             ORDER BY o.order_date DESC, o.order_id DESC;
             """,
             (
@@ -245,12 +244,21 @@ def update_status(order_id):
     status = request.form.get("order_status", "")
     if status not in ORDER_STATUSES:
         abort(400, description="Trạng thái đơn hàng không hợp lệ.")
+    expected = request.form.get("expected_status")
+    if expected not in ORDER_STATUSES:
+        abort(400, description="Vui lòng tải lại danh sách đơn hàng trước khi cập nhật.")
     conn = get_connection()
     transition_error = None
     try:
         cursor = conn.cursor()
-        update_order_status(cursor, order_id, status)
+        update_order_status(
+            cursor, order_id, status, actor_id=g.sales_staff["user_id"],
+            expected_status=expected,
+        )
         conn.commit()
+    except OrderPermissionError:
+        conn.rollback()
+        abort(403)
     except OrderNotFoundError:
         conn.rollback()
         abort(404)
@@ -387,44 +395,10 @@ def edit_category(category_id=None):
 def new_product():
     if request.method == "POST":
         try:
-            data = _product_form_data(request.form)
-            if not data[1]:
-                raise ValueError("Vui lòng nhập tên sản phẩm.")
-            if not any(
-                category["category_id"] == data[0]
-                for category in _product_categories()
-            ):
-                raise ValueError("Danh mục đã chọn không tồn tại hoặc đang bị ẩn.")
-            uploaded_image = _save_uploaded_image(
-                request.files.get("image_file"), "products", "sản phẩm"
-            )
-            if uploaded_image:
-                data = (*data[:9], uploaded_image)
+            _persist_product(request.form, request.files.get("image_file"))
         except ValueError as error:
             flash(str(error), "error")
         else:
-            conn = get_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(
-                    """--sql
-                    INSERT INTO Products (
-                        category_id, product_name, color, description, price,
-                        stock_quantity, ram, rom, charger_power
-                    )
-                    OUTPUT INSERTED.product_id
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-                    """,
-                    data[:9],
-                )
-                product_id = cursor.fetchone()[0]
-                _save_product_image(cursor, product_id, data[9])
-                conn.commit()
-            except Exception:
-                conn.rollback()
-                raise
-            finally:
-                conn.close()
             flash("Đã thêm sản phẩm.", "success")
             return redirect(url_for("sales.products"))
 
@@ -465,42 +439,10 @@ def edit_product(product_id):
 
     if request.method == "POST":
         try:
-            data = _product_form_data(request.form)
-            if not data[1]:
-                raise ValueError("Vui lòng nhập tên sản phẩm.")
-            if not any(
-                category["category_id"] == data[0]
-                for category in _product_categories()
-            ):
-                raise ValueError("Danh mục đã chọn không tồn tại hoặc đang bị ẩn.")
-            uploaded_image = _save_uploaded_image(
-                request.files.get("image_file"), "products", "sản phẩm"
-            )
-            if uploaded_image:
-                data = (*data[:9], uploaded_image)
+            _persist_product(request.form, request.files.get("image_file"), product_id)
         except ValueError as error:
             flash(str(error), "error")
         else:
-            conn = get_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(
-                    """--sql
-                    UPDATE Products
-                    SET category_id = ?, product_name = ?, color = ?,
-                        description = ?, price = ?, stock_quantity = ?,
-                        ram = ?, rom = ?, charger_power = ?
-                    WHERE product_id = ?;
-                    """,
-                    (*data[:9], product_id),
-                )
-                _save_product_image(cursor, product_id, data[9])
-                conn.commit()
-            except Exception:
-                conn.rollback()
-                raise
-            finally:
-                conn.close()
             flash("Đã cập nhật sản phẩm.", "success")
             return redirect(url_for("sales.products"))
 
@@ -593,11 +535,11 @@ def reports():
         cursor.execute(
             """--sql
             SELECT COUNT(*) AS order_count,
-                ISNULL(SUM(total_amount), 0) AS revenue
+                ISNULL(SUM(CASE WHEN order_status = N'Đã giao' THEN total_amount ELSE 0 END), 0) AS revenue
             FROM Orders
             WHERE order_status <> N'Đã hủy'
                 AND order_date >= CAST(? AS DATE)
-                AND order_date < DATEADD(DAY, 1, CAST(? AS DATE));
+                AND CAST(order_date AS DATE) <= CAST(? AS DATE);
             """,
             (start_date, end_date),
         )
@@ -610,9 +552,9 @@ def reports():
             FROM Orders AS o
             JOIN OrderDetails AS d ON d.order_id = o.order_id
             JOIN Products AS p ON p.product_id = d.product_id
-            WHERE o.order_status <> N'Đã hủy'
+            WHERE o.order_status = N'Đã giao'
                 AND o.order_date >= CAST(? AS DATE)
-                AND o.order_date < DATEADD(DAY, 1, CAST(? AS DATE))
+                AND CAST(o.order_date AS DATE) <= CAST(? AS DATE)
             GROUP BY p.product_id, p.product_name, p.ram, p.rom, p.color,
                 p.charger_power
             ORDER BY quantity_sold DESC, revenue DESC, p.product_name ASC;

@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
 {% block admin_content %}
-<div class="page-heading"><div><p class="eyebrow"><a href="{{ url_for('admin.users') }}">NGƯỜI DÙNG</a> / PHÂN QUYỀN</p><h1>Phân quyền người dùng</h1><p class="page-subtitle">Chọn vai trò truy cập cho {{ user.full_name }}.</p></div></div>
+<div class="page-heading"><div><p class="eyebrow"><a href="{{ url_for('admin.users') }}">NGƯỜI DÙNG</a> / PHÂN QUYỀN</p><h1>Phân quyền người dùng</h1><p class="page-subtitle">Chọn vai trò truy cập cho {{ user.full_name }}. Thay đổi được áp dụng sau khi lưu và kiểm tra quyền trên server.</p></div></div>
 <form class="panel form-panel" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="form-grid">

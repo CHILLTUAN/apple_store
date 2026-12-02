@@ -403,6 +403,7 @@ class SalesAuthenticationTests(unittest.TestCase):
                 data={
                     "csrf_token": "sales-test-token",
                     "order_status": "Đã hủy",
+                    "expected_status": "Chờ duyệt",
                 },
             )
         self.assertEqual(cancelled.status_code, 302)
@@ -549,7 +550,8 @@ class SalesAuthenticationTests(unittest.TestCase):
             data={"csrf_token": "sales-test-token"},
         )
         self.assertEqual(blocked_delete.status_code, 302)
-        blocked_delete_page = self.client.get(blocked_delete.headers["Location"])
+        with patch.object(sales_routes, "get_admin_products", return_value=[]):
+            blocked_delete_page = self.client.get(blocked_delete.headers["Location"])
         self.assertIn("Không thể xóa sản phẩm".encode(), blocked_delete_page.data)
 
     def test_staff_category_upload_saves_file_and_database_path(self):
@@ -557,6 +559,7 @@ class SalesAuthenticationTests(unittest.TestCase):
             current_session["sales_staff_id"] = STAFF[0]
             current_session["csrf_token"] = "sales-test-token"
 
+        png = (Path(__file__).resolve().parents[1] / "static/images/categories/mac.png").read_bytes()
         with TemporaryDirectory() as upload_root:
             with patch.object(
                 admin_routes,
@@ -570,7 +573,7 @@ class SalesAuthenticationTests(unittest.TestCase):
                         "category_name": "Mac",
                         "slug": "mac",
                         "is_active": "1",
-                        "image_file": (BytesIO(b"category image"), "mac image.PNG"),
+                        "image_file": (BytesIO(png), "mac image.PNG"),
                     },
                 )
 
@@ -585,7 +588,7 @@ class SalesAuthenticationTests(unittest.TestCase):
             self.assertTrue(image_url.endswith(".png"))
             self.assertEqual(
                 (Path(upload_root) / image_url).read_bytes(),
-                b"category image",
+                png,
             )
 
     def test_reports_reject_reversed_date_ranges(self):

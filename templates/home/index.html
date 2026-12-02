@@ -1,44 +1,28 @@
-{%extends "base.html"%} {% block title %} {{ store_name }} | Trang chủ {%
-endblock %} {% block content %}
-
-<div class="categories">
-  {% for category in categories %}
-  <a href="{{ url_for('category_page', category_slug=category.slug) }}"
-    ><img src="{{ url_for('static', filename=category.image_url) }}" alt="" />
-    {{ category.category_name }}</a
-  >
-  {% endfor %}
-</div>
-
-<section class="products-section">
-  {% for category_name, products in products_by_category.items() %}
-  <div class="product-category">
-    <div class="category-name">
-      <img
-        src="{{ url_for('static', filename='images/logo/apple_black.svg') }}"
-        alt="black apple logo"
-      />
-      <h2>{{ category_name }}</h2>
-    </div>
-
-    <div class="product-grid">
-      {% for product in products %}
-      <a
-        href="{{ url_for('product_detail', product_id=product.product_id) }}"
-        class="product-card"
-      >
-        <img src="{{ url_for('static', filename=product.image_url) }}" alt="" />
-
-        <p>{{ product.product_name }}</p>
-
-        <p>{{ product.price | vnd }}</p>
-        <p class="product-stock">
-          {% if product.stock_quantity > 0 %}Còn {{ product.stock_quantity }} sản phẩm{% else %}Hết hàng{% endif %}
-        </p>
-      </a>
-      {% endfor %}
-    </div>
+{% extends "base.html" %}
+{% from "storefront.html" import icon, product_card %}
+{% block title %}Apple Store | Cửa hàng{% endblock %}
+{% block content %}
+{% if featured %}
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">Tiêu điểm · {{ featured.category_name }}</p>
+    <h1>{{ featured.product_name }}</h1>
+    <p class="hero-detail">{{ featured.color or featured.category_name }} <span>·</span> {{ featured.price|vnd }}</p>
+    <div class="hero-actions"><a class="primary" href="{{ url_for('product_detail', product_id=featured.product_id) }}">Khám phá sản phẩm {{ icon('arrow') }}</a><a class="text-link" href="{{ url_for('search_products') }}">Xem tất cả {{ icon('chevron') }}</a></div>
   </div>
-  {% endfor %}
+  <div class="hero-art"><img fetchpriority="high" src="{{ featured.image_url|store_image }}" alt="{{ featured.product_name }}{% if featured.color %}, {{ featured.color }}{% endif %}"></div>
 </section>
+{% else %}<section class="page-heading"><h1>Apple Store</h1><a class="text-link" href="{{ url_for('search_products') }}">Xem danh mục sản phẩm {{ icon('arrow') }}</a></section>{% endif %}
+{% if categories %}
+<section class="home-section"><h2>Khám phá danh mục</h2>
+  <nav class="category-grid" aria-label="Khám phá danh mục">
+    {% for c in categories %}<a class="category-tile" href="{{ url_for('category_page', category_slug=c.slug) }}"><img src="{{ c.image_url|store_image }}" alt=""><span>{{ c.category_name }}</span></a>{% endfor %}
+  </nav>
+</section>{% endif %}
+{% for name, products in products_by_category.items() %}
+<section class="home-section">
+  <div class="section-head"><h2>{{ name }} mới nhất</h2><a class="text-link" href="{{ url_for('category_page', category_slug=products[0].slug) }}">Xem tất cả {{ icon('chevron') }}</a></div>
+  <div class="product-grid">{% for product in products %}{{ product_card(product) }}{% endfor %}</div>
+</section>
+{% else %}<p class="empty">Chưa có sản phẩm nào được đăng bán.</p>{% endfor %}
 {% endblock %}

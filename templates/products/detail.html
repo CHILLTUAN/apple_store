@@ -11,17 +11,24 @@
 
   <div class="product-detail-content">
     <div class="product-detail-image">
-      {% if product.image_url %}
-      <img
-        src="{{ url_for('static', filename=product.image_url) }}"
-        alt="{{ product.product_name }}"
-      />
-      {% endif %}
+      <img src="{{ product.image_url|store_image }}" alt="{{ product.product_name }}, {{ product.color or product.category_name }}">
     </div>
 
     <div class="product-detail-info">
       <p class="product-detail-category">{{ product.category_name }}</p>
       <h1>{{ product.product_name }}</h1>
+      <p class="product-detail-price">{{ product.price | vnd }}</p>
+      <p class="product-stock">
+        {% if product.is_active and product.stock_quantity > 0 %}Còn {{ product.stock_quantity }} sản phẩm{% else %}Hết hàng{% endif %}
+      </p>
+
+      {% if configurations|length > 1 %}
+      <fieldset><legend>Cấu hình</legend><div class="variant-option-list">
+        {% for (ram, power), option in configurations.items() %}
+        <a class="variant-option{% if option.product_id == product.product_id %} selected{% endif %}" href="{{ url_for('product_detail', product_id=option.product_id) }}">{{ [ram, power]|select|join(' · ') or 'Tiêu chuẩn' }}</a>
+        {% endfor %}
+      </div></fieldset>
+      {% endif %}
       {% if rom_options|length > 1 %}
       <fieldset class="variant-options">
         <legend>Tùy chọn ROM</legend>
@@ -68,11 +75,6 @@
       </fieldset>
       {% endif %}
       {% endif %}
-      <p class="product-detail-price">{{ product.price | vnd }}</p>
-      <p class="product-stock">
-        {% if product.is_active and product.stock_quantity > 0 %}Còn {{ product.stock_quantity }} sản phẩm{% else %}Hết hàng{% endif %}
-      </p>
-
       {% if product.ram or product.rom or product.charger_power %}
       <dl class="product-specifications">
         {% if product.ram %}
@@ -107,6 +109,11 @@
             autocomplete="off"
           />
           <small>Tối đa 30 ký tự. Các sản phẩm cùng cấu hình trong giỏ dùng chung nội dung khắc.</small>
+        </label>
+        {% endif %}
+        {% if product.is_active and product.stock_quantity > 0 %}
+        <label class="quantity-field">Số lượng
+          <input type="number" name="quantity" min="1" max="{{ product.stock_quantity }}" value="1" required>
         </label>
         {% endif %}
         <button class="buy-product-button" type="submit" {% if not product.is_active or product.stock_quantity < 1 %}disabled{% endif %}>

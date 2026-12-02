@@ -39,8 +39,9 @@ def get_unread_notification_count(user_id):
         cursor.execute(
             """--sql
             SELECT COUNT(*)
-            FROM CustomerNotifications
-            WHERE user_id = ? AND is_read = 0;
+            FROM CustomerNotifications AS n
+            JOIN Users AS u ON u.user_id = n.user_id
+            WHERE n.user_id = ? AND n.is_read = 0 AND u.role = 3 AND u.is_active = 1;
             """,
             (user_id,),
         )

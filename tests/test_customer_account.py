@@ -159,6 +159,17 @@ class CustomerAccountTests(unittest.TestCase):
             current_session["customer_user_id"] = CUSTOMER[0]
             current_session["csrf_token"] = "account-test-token"
 
+    def test_revoked_customer_session_cannot_read_orders_or_notifications(self):
+        with self.client.session_transaction() as current:
+            current["customer_user_id"] = 999
+            current["cart_engraving"] = {"10": "Private"}
+        response = self.client.get("/account/notifications")
+        self.assertEqual(response.location, "/login")
+        self.assertEqual(self.client.get("/account/orders").location, "/login")
+        with self.client.session_transaction() as current:
+            self.assertNotIn("customer_user_id", current)
+            self.assertNotIn("cart_engraving", current)
+
     def test_user_icon_opens_profile_with_edit_and_logout_actions(self):
         with patch.object(store_app, "get_home_products", return_value=[]):
             home = self.client.get("/")
